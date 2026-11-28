@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 28.11.2026, main Android/Space 0.24.0, Keyguard 0.15.0, Windows stable 0.18.1, main Control Plane 0.16.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
+Снимок: 28.11.2026, Android/Space 0.24.0, Keyguard 0.15.0, Windows stable 0.18.1, Control Plane 0.16.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -9,8 +9,11 @@
 | Область | Проверено | Результат |
 | --- | --- | --- |
 | Backend | 155 passed в main 0.24.0 со schema v32, durable runs/media, KB, PDF/OCR, atomic sync и device terminal; `cd backend && python -m pytest -q` | PASS |
-| Local terminal core | 13 backend tests: настоящая DPoP-регистрация и подпись write в режиме `none`, long poll, чужое устройство, отмена, restart/no-replay; 5 cross-client proof/risk tests; 21 Electron test, включая ConPTY args, no-profile/no-AutoRun, env, cwd, output/stop | PASS в main |
-| Control Plane device binding | Go 1.26 tests: Space token содержит подписанный `did` активного устройства и сохраняет прежние claims | PASS в main 0.16.0 |
+| Local terminal core | 13 backend tests: настоящая DPoP-регистрация и подпись write в режиме `none`, long poll, чужое устройство, отмена, restart/no-replay; 5 cross-client proof/risk tests; 21 Electron test, включая ConPTY args, no-profile/no-AutoRun, env, cwd, output/stop | PASS |
+| Control Plane device binding | Go 1.26 tests: Space token содержит подписанный `did` активного устройства и сохраняет прежние claims | PASS |
+| Public validation 0.24.0 | Backend 155, mobile lint/typecheck/tests, action vectors, настоящий keyguard `kgcheck`, web export, Electron 21 и нативная Windows main | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46188565048) · [Windows](https://github.com/stevv1e/fugu-deck-app/actions/runs/46188565060) |
+| Terminal release/rollout 0.24.0 | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46189439687) и [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46188944830); APK size 54283507, SHA-256 `5e90d5d2…d1ea2`, cert и Ed25519 manifest проверены; Space digest `sha256:c1e148a6…c56c7`, cosign/schema v32/tools проверены; Control Plane digest `sha256:cab364e1…c9` развёрнут до Space; лендинг отдаёт APK и SHA256SUMS | PASS |
+| Windows Release 0.24.0 | Нативная main-сборка успешна; Release остановлен обязательным `WIN_CSC_LINK` до PFX, неподписанный EXE не публикуется | [BLOCKED — PFX](https://github.com/stevv1e/fugu-deck-app/actions/runs/46189439710) |
 | E2EE automatic core | Offline merge независимых модулей, tombstones, явный concurrent conflict и доминирование resolution, passphrase rewrap, ciphertext authentication, атомарная гонка двух PUT и migration v30→v31; отдельный реальный HTTP-прогон двух клиентов до revision 5 подтвердил merge/conflict и отсутствие module ID/Git URL на сервере | PASS |
 | E2EE release/rollout 0.23.0 | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175630012) и [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175610586); APK size 54246643, SHA-256 `76364b72…f452`, разрешённый cert и signed manifest проверены; Space digest `sha256:708bd57b…b3`, cosign/schema v31 проверены; оба sleeping Space обновлены, лендинг отдаёт APK 0.23.0 | PASS |
 | Harness offline | Router 4/4; synthetic 20 files: map reduction 76,45%, одна функция 83 символа против 113580 исходных; live модели не запускались | PASS только offline |
