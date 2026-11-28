@@ -9,7 +9,8 @@
 | Область | Проверено | Результат |
 | --- | --- | --- |
 | Backend | 142 passed в main со schema v31, durable runs/media checkpoints, router, KB, PDF/OCR control и atomic sync revision: `cd backend && python -m pytest -q` | PASS |
-| E2EE automatic core | Offline merge независимых модулей, tombstones, явный concurrent conflict и доминирование resolution, passphrase rewrap, ciphertext authentication, атомарная гонка двух PUT и migration v30→v31 | PASS |
+| E2EE automatic core | Offline merge независимых модулей, tombstones, явный concurrent conflict и доминирование resolution, passphrase rewrap, ciphertext authentication, атомарная гонка двух PUT и migration v30→v31; отдельный реальный HTTP-прогон двух клиентов до revision 5 подтвердил merge/conflict и отсутствие module ID/Git URL на сервере | PASS |
+| E2EE release/rollout 0.23.0 | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175630012) и [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175610586); APK size 54246643, SHA-256 `76364b72…f452`, разрешённый cert и signed manifest проверены; Space digest `sha256:708bd57b…b3`, cosign/schema v31 проверены; оба sleeping Space обновлены, лендинг отдаёт APK 0.23.0 | PASS |
 | Harness offline | Router 4/4; synthetic 20 files: map reduction 76,45%, одна функция 83 символа против 113580 исходных; live модели не запускались | PASS только offline |
 | Harness image/migration | Опубликованный Space 0.20.0: свежая БД получила schema v29 и durable tables, deterministic router выбрал code-модель; router также проверен в sleeping Space specs | PASS |
 | Harness production chat | Реальный auto chat и resume после перезапуска; существующие Space спят и не пробуждались для проверки | PENDING |
@@ -19,8 +20,8 @@
 | KB Android release | APK 0.21.0 скачан; Ed25519 manifest, размер, SHA-256 и разрешённый сертификат APK проверены | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46026330082) |
 | KB Windows release | Main validation и 10 Electron tests зелёные; Release остановлен отсутствием `WIN_CSC_LINK`/PFX | [BLOCKED — PFX](https://github.com/stevv1e/fugu-deck-app/actions/runs/46026330042) |
 | KB device/live | Кнопка на Android/Windows и live-агент с изменившимся источником | PENDING |
-| Public validation | Backend, mobile lint/typecheck/tests, action vectors, настоящий keyguard `kgcheck`, web export и Electron 0.22.0 | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46067186887) |
-| Electron files/transport/updates/secrets | 7 passed в опубликованном 0.18.1; 12 passed в main 0.23.0, включая Authenticode configuration, NotSigned, чужого издателя, safeStorage/DPAPI и чужое окно | PASS локально; CI будет привязан к релизу |
+| Public validation 0.23.0 | Backend 142, mobile lint/typecheck/tests, action vectors, настоящий keyguard `kgcheck`, web export и Electron 12 | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175146753) |
+| Electron files/transport/updates/secrets | 7 passed в опубликованном 0.18.1; 12 passed в main 0.23.0, включая Authenticode configuration, NotSigned, чужого издателя, safeStorage/DPAPI и чужое окно | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175146728) |
 | Authenticode release | Реальные `Get-AuthenticodeSignature = Valid`, совпадение subject и установка подписанного EXE; нужен сертификат издателя | PENDING |
 | Android release 0.21.0 | GitHub Actions `apk`, release event; APK скачан, подпись manifest и SHA-256 проверены | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46026330082) |
 | Windows stable 0.18.1 | GitHub Actions `exe`, release event; EXE скачан, подпись manifest и SHA-256 проверены | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/45681554880) |
