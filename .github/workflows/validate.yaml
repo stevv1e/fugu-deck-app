@@ -56,5 +56,6 @@ jobs:
       - name: Windows transport tests
         working-directory: desktop/windows
         run: |
+          python -m pip install setuptools
           npm ci
           npm test

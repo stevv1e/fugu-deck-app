@@ -11,12 +11,14 @@ permissions: {contents: write}
 
 jobs:
   exe:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
       - run: npm ci
         working-directory: mobile
       - name: Версия приложения
@@ -36,6 +38,7 @@ jobs:
           DECK_REQUIRE_AUTHENTICODE: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'release' }}
         run: |
           rm -rf dist release.json && cp -r ../../mobile/dist ./dist
+          python -m pip install setuptools
           npm ci
           npm test
           node configure-signing.js release.json

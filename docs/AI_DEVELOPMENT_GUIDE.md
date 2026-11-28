@@ -127,6 +127,15 @@
 
 Для Drive используйте OAuth state/PKCE и серверный refresh-token exchange. Не печатайте access/refresh tokens. Операции read/write/create folder должны проходить через существующий keyguard boundary.
 
+### 8.1. Локальный терминал
+
+- Device channel должен проверять `did` из подписанного Space token или standalone device registry, а не доверять ID из body.
+- Подпись write/danger покрывает исходные `args`; клиент обязан сравнить её хэш и фактические command/device/cwd/shell/timeout. Строки `approved=true` или произвольный `approval` не являются доказательством.
+- `signed_risks` нельзя удалять ради режима агента `none`. Неизвестный результат после restart никогда не запускается повторно автоматически.
+- Не передавайте `process.env` или Android environment в shell. Не добавляйте root, автоматический admin, PowerShell profiles или cmd AutoRun.
+- Один job должен использовать одинаковые read/stop/status для ручного UI и агента. Offline/revoke/закрытие пространства не дают получить новую команду; живой процесс останавливается при потере канала.
+- Обязательны реальные опубликованные клиенты для ConPTY/app-private shell; mocks и web export не закрывают device acceptance.
+
 ## 9. Стиль кода
 
 - Следуйте локальным naming/structural idioms.
