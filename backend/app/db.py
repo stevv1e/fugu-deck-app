@@ -430,6 +430,11 @@ SCHEMA = [
     ALTER TABLE media_jobs ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
     ALTER TABLE media_jobs ADD COLUMN checkpoint TEXT NOT NULL DEFAULT '{}';
     """,
+    # v31: optimistic concurrency для автоматической E2EE-синхронизации; содержимое остаётся непрозрачным конвертом
+    """
+    ALTER TABLE sync_blobs ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+    UPDATE sync_blobs SET revision=1 WHERE revision=0;
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
@@ -1025,19 +1030,36 @@ class Database:
         return rows
 
     async def get_sync(self, user_id: str) -> dict:
-        return await self._one("SELECT data,updated_at FROM sync_blobs WHERE user_id=?", (user_id,)) or {"data": "", "updated_at": 0}
+        return await self._one("SELECT data,updated_at,revision FROM sync_blobs WHERE user_id=?", (user_id,)) or {
+            "data": "", "updated_at": 0, "revision": 0,
+        }
 
-    async def put_sync(self, user_id: str, data: str, base_updated_at: float | None) -> dict:
+    async def put_sync(self, user_id: str, data: str, base_updated_at: float | None,
+                       base_revision: int | None = None) -> dict:
         current = await self.get_sync(user_id)
-        if base_updated_at is not None and current["updated_at"] != base_updated_at:
+        if base_revision is not None and current["revision"] != base_revision:
             raise ValueError("sync conflict")
-        now = time.time()
-        await self._exec(
-            "INSERT INTO sync_blobs (user_id,data,updated_at) VALUES (?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at",
-            (user_id, data, now),
+        if base_revision is None and base_updated_at is not None and current["updated_at"] != base_updated_at:
+            raise ValueError("sync conflict")
+        now, revision = time.time(), current["revision"] + 1
+        sql = (
+            "INSERT INTO sync_blobs (user_id,data,updated_at,revision) VALUES (?,?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at,"
+            "revision=sync_blobs.revision+1"
         )
-        return {"updated_at": now}
+        args: list = [user_id, data, now, revision]
+        if base_revision is not None:
+            sql += " WHERE sync_blobs.revision=?"
+            args.append(base_revision)
+        elif base_updated_at is not None:
+            sql += " WHERE sync_blobs.updated_at=?"
+            args.append(base_updated_at)
+        assert self.conn
+        cur = await self.conn.execute(sql, args)
+        await self.conn.commit()
+        if cur.rowcount != 1:
+            raise ValueError("sync conflict")
+        return {"updated_at": now, "revision": revision}
 
     # ================================================================ пользователи
     # --- устройства ---

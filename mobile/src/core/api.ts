@@ -157,8 +157,9 @@ export class DeckApi {
 
   usage = (period: "today" | "week" | "month" | "all") => this.s.request<UsageReport>("GET", `/api/usage/members?period=${period}`);
   audit = () => this.s.request<{ id: number; ts: number; tool: string; args: Record<string, unknown>; approved: boolean | null; ok: boolean; summary: string }[]>("GET", "/api/audit?limit=200");
-  sync = () => this.s.request<{ data: string; updated_at: number }>("GET", "/api/sync");
-  putSync = (data: string, baseUpdatedAt: number | null) => this.s.request<{ updated_at: number }>("PUT", "/api/sync", { data, base_updated_at: baseUpdatedAt });
+  sync = () => this.s.request<{ data: string; updated_at: number; revision?: number }>("GET", "/api/sync");
+  putSync = (data: string, baseUpdatedAt: number | null, baseRevision: number | null = null) =>
+    this.s.request<{ updated_at: number; revision?: number }>("PUT", "/api/sync", { data, base_updated_at: baseUpdatedAt, base_revision: baseRevision });
 
   // ---- задания по расписанию ----
   schedules = (pid: string) => this.s.request<Schedule[]>("GET", `/api/projects/${enc(pid)}/schedules`);

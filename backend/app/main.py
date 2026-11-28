@@ -570,6 +570,7 @@ async def audit(limit: int = 100, u: dict = Me):
 class SyncIn(BaseModel):
     data: str = Field(min_length=1, max_length=8_000_000)
     base_updated_at: float | None = None
+    base_revision: int | None = Field(default=None, ge=0)
 
 
 @app.get("/api/sync")
@@ -580,9 +581,9 @@ async def get_sync(u: dict = Me):
 @app.put("/api/sync")
 async def put_sync(body: SyncIn, u: dict = Me):
     try:
-        return await db().put_sync(u["id"], body.data, body.base_updated_at)
+        return await db().put_sync(u["id"], body.data, body.base_updated_at, body.base_revision)
     except ValueError:
-        raise HTTPException(409, "На сервере есть более новая синхронизация; сначала скачайте её")
+        raise HTTPException(409, "На сервере есть более новая синхронизация; сначала объедините её с локальными изменениями")
 
 
 # ================================================================== профиль и пользователи

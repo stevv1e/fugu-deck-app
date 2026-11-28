@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld("fuguDesktop", {
   close: () => ipcRenderer.invoke("window:close"),
   notify: (title, body) => ipcRenderer.invoke("run:notify", title, body),
   openAuth: (url) => ipcRenderer.invoke("auth:open", url),
+  encryptSecret: (value) => ipcRenderer.invoke("secrets:encrypt", value),
+  decryptSecret: (value) => ipcRenderer.invoke("secrets:decrypt", value),
   request: (req) => ipcRenderer.invoke("net:request", req),
   stream: (id, req) => ipcRenderer.send("net:stream", id, req),
   closeStream: (id) => ipcRenderer.send("net:stream:close", id),

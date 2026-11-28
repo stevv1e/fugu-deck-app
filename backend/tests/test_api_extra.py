@@ -140,14 +140,19 @@ def test_talk_mode_project(client):
 
 def test_e2ee_sync_is_per_user_and_detects_conflicts(client):
     login(client)
-    assert client.get("/api/sync").json() == {"data": "", "updated_at": 0}
+    assert client.get("/api/sync").json() == {"data": "", "updated_at": 0, "revision": 0}
     first = client.put("/api/sync", json={"data": '{"format":"fugu-e2ee/1"}', "base_updated_at": None})
-    assert first.status_code == 200
+    assert first.status_code == 200 and first.json()["revision"] == 1
     updated = first.json()["updated_at"]
     assert client.put("/api/sync", json={"data": "stale", "base_updated_at": 0}).status_code == 409
+    assert client.put("/api/sync", json={"data": "stale", "base_revision": 0}).status_code == 409
     got = client.get("/api/sync").json()
-    assert got["data"] == '{"format":"fugu-e2ee/1"}' and got["updated_at"] == updated
-    assert client.put("/api/sync", json={"data": "new", "base_updated_at": updated}).status_code == 200
+    assert got["data"] == '{"format":"fugu-e2ee/1"}' and got["updated_at"] == updated and got["revision"] == 1
+    second = client.put("/api/sync", json={"data": "new", "base_updated_at": updated})
+    assert second.status_code == 200 and second.json()["revision"] == 2
+    third = client.put("/api/sync", json={"data": "automatic", "base_revision": 2})
+    assert third.status_code == 200 and third.json()["revision"] == 3
+    assert client.get("/api/sync").json()["data"] == "automatic"
 
 
 async def test_talk_agent_tools_and_prompt(client):

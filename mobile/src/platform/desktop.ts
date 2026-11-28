@@ -12,6 +12,8 @@ type DesktopBridge = {
   closeStream(id: string): void;
   onStream(id: string, callback: (event: StreamEvent) => void): () => void;
   openAuth(url: string): Promise<string>;
+  encryptSecret(value: string): Promise<string>;
+  decryptSecret(value: string): Promise<string>;
   pickFiles(limit: number): Promise<PickedFile[]>;
   dropFiles(files: FileList | File[], limit: number): Promise<PickedFile[]>;
   readFile(id: string, position: number, length: number): Promise<string>;

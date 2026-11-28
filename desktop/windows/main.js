@@ -1,12 +1,14 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, safeStorage, shell } = require("electron");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { registerFiles } = require("./files");
 const { registerNetwork } = require("./net");
+const { registerSecrets } = require("./secrets");
 const { registerUpdates } = require("./update");
 
 registerNetwork(ipcMain);
 registerFiles(ipcMain, dialog, shell, () => app.getPath("temp"));
+registerSecrets(ipcMain, safeStorage);
 registerUpdates(ipcMain, app);
 
 const dist = path.join(__dirname, "dist");

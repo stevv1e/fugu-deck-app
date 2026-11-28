@@ -12,7 +12,7 @@ import {
   type ModuleIndex,
 } from "@/core/modules";
 import { recordModuleEvent } from "@/platform/moduleAudit";
-import { prefs } from "@/platform/storage";
+import { useModuleSync } from "@/state/moduleSync";
 import { BrandMark } from "@/ui/BrandMark";
 import { Btn, Card, Chip, Empty, errText, Field, Loading, Notice, Row, Screen, Txt } from "@/ui/kit";
 import { ModuleBackup } from "@/ui/ModuleBackup";
@@ -22,13 +22,12 @@ import { ModuleStudio } from "@/ui/ModuleStudio";
 import { SectionHeading } from "@/ui/SectionHeading";
 import { useTheme } from "@/ui/theme";
 
-const STORE = "fd:installed-modules";
 type Section = "catalog" | "studio" | "security" | "backup";
 
 export default function Modules() {
   const { p } = useTheme();
+  const { installed, saveLocal: save } = useModuleSync();
   const [section, setSection] = useState<Section>("catalog");
-  const [installed, setInstalled] = useState<InstalledModule[] | null>(null);
   const [catalog, setCatalog] = useState<{ commit: string; entries: ModuleIndex["modules"]; sources: Record<string, GitSource> } | null>(null);
   const [catalogError, setCatalogError] = useState("");
   const [query, setQuery] = useState("");
@@ -40,7 +39,6 @@ export default function Modules() {
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState({ url: "", ref: "main", path: "", token: "" });
 
-  useEffect(() => { void prefs.get<InstalledModule[]>(STORE, []).then((items) => setInstalled(items)); }, []);
   const loadCatalog = useCallback(async () => {
     setCatalogError(""); setBusy("catalog");
     try { setCatalog(await loadOfficialCatalog()); }
@@ -51,11 +49,6 @@ export default function Modules() {
     const timer = setTimeout(() => { void loadCatalog(); }, 0);
     return () => clearTimeout(timer);
   }, [loadCatalog]);
-
-  const save = async (items: InstalledModule[]) => {
-    setInstalled(items);
-    await prefs.set(STORE, items);
-  };
   const prepare = async (tag: string, source: GitSource, token = "") => {
     setBusy(tag); setError(""); setNote(""); setCandidate(null);
     try { setCandidate(await installModule(source, token)); }

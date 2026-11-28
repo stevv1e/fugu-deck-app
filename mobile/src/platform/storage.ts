@@ -27,16 +27,28 @@ export const prefs = {
   },
 };
 
+type DesktopSecrets = { encryptSecret(value: string): Promise<string>; decryptSecret(value: string): Promise<string> };
+const desktopSecrets = () => (globalThis as unknown as { fuguDesktop?: DesktopSecrets }).fuguDesktop;
+const ENCRYPTED = "safeStorage:v1:";
+
 const webSecrets: SecretStore = {
   async get(key) {
     try {
-      return globalThis.localStorage?.getItem("fd.secret." + key) ?? null;
+      const value = globalThis.localStorage?.getItem("fd.secret." + key) ?? null;
+      if (value?.startsWith(ENCRYPTED)) {
+        const bridge = desktopSecrets();
+        if (!bridge) throw new Error("Защищённое хранилище Windows недоступно");
+        return await bridge.decryptSecret(value.slice(ENCRYPTED.length));
+      }
+      return value;
     } catch {
       return null;
     }
   },
   async set(key, value) {
-    globalThis.localStorage?.setItem("fd.secret." + key, value);
+    const bridge = desktopSecrets();
+    const stored = bridge ? ENCRYPTED + await bridge.encryptSecret(value) : value;
+    globalThis.localStorage?.setItem("fd.secret." + key, stored);
   },
   async del(key) {
     globalThis.localStorage?.removeItem("fd.secret." + key);

@@ -16,7 +16,7 @@ export function serializeBackup(modules: InstalledModule[]): string {
   return JSON.stringify({ format: "fugu-backup/1", createdAt: Date.now(), modules: validateModules(modules) }, null, 2);
 }
 
-function validateModules(value: unknown): InstalledModule[] {
+export function validateModules(value: unknown): InstalledModule[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error("В резервной копии должно быть не больше 100 модулей");
   return value.map((item: any) => {
     const manifest = validManifest(item?.manifest);
