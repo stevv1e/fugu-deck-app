@@ -2,6 +2,7 @@
 import { uploadFile, type FileReader, type PickedFile, type Uploaded, type UploadOptions } from "./attachments";
 import { argsHash } from "./crypto";
 import type { DeviceSession } from "./session";
+import type { DeviceTerminalJob, TerminalCapabilities } from "./terminal";
 import type { Conversation, ConversationFull, DeviceRow, Project, RunEvent } from "./types";
 
 /** Заметка базы знаний, как её отдаёт агент для экрана. id — для экрана (n<число>), mid — номер записи для правки. */
@@ -61,12 +62,12 @@ export type ScheduleInput = Partial<Pick<Schedule, "title" | "prompt" | "kind" |
 export type ProjectExport = { format: string; name: string; description: string; instructions: string; skills: unknown[]; memories: unknown[] };
 
 /** Агент пространства: имя, модель («» — модель чата), инструкции, доступы и скилы («*» — все). */
-export type AgentTool = "git" | "ssh" | "memory" | "files" | "skills" | "mcp" | "web" | "media" | "drive";
+export type AgentTool = "git" | "ssh" | "terminal" | "memory" | "files" | "skills" | "mcp" | "web" | "media" | "drive";
 /** Подтверждения действий агента: "" — как на сервере; sign — с подписью; tap — без подписи; dangerous — только опасные; none — без подтверждений. */
 export type AgentApprovals = "" | "sign" | "tap" | "dangerous" | "none";
 export type AgentApprovalAction = "commit_files" | "create_pull_request" | "create_branch" | "create_repo" | "project_repo_set" |
   "memory_save" | "memory_update" | "memory_link" | "memory_delete" | "create_file" | "delegate" | "mcp" |
-  "transcribe_media" | "process_pdf" | "media_cancel" | "drive_import";
+  "transcribe_media" | "process_pdf" | "media_cancel" | "drive_import" | "terminal_exec";
 export type SpaceAgent = {
   id: string; name: string; model: string; instructions: string; tools: AgentTool[]; skills: string[];
   approvals?: AgentApprovals; approval_rules?: Partial<Record<AgentApprovalAction, AgentApprovals>>;
@@ -140,6 +141,19 @@ export class DeckApi {
   terminalServers = (cid: string) => this.s.request<{ servers: { id: string; name?: string; host?: string }[] }>("GET", `/api/terminal/servers?cid=${enc(cid)}`);
   terminalExec = (value: { cid: string; server: string; command: string; why: string; preview?: string }) =>
     this.s.request<{ run_id: string }>("POST", "/api/terminal/exec", value);
+  localTerminalExec = (value: { cid: string; device_id: string; command: string; cwd: string; shell: string; timeout_seconds: number; wait?: boolean; why?: string }) =>
+    this.s.request<{ run_id: string }>("POST", "/api/terminal/local/exec", value);
+  deviceTerminalPoll = (capabilities: TerminalCapabilities, waitSeconds = 20) =>
+    this.s.request<{ job: DeviceTerminalJob | null; stop_jobs: string[]; server_time: number }>("POST", "/api/device-terminal/poll", {
+      device_id: capabilities.device_id, platform: capabilities.platform, shells: capabilities.shells,
+      mode: capabilities.mode, root: capabilities.root, wait_seconds: waitSeconds,
+    }, { timeoutMs: (waitSeconds + 15) * 1000 });
+  deviceTerminalResult = (id: string, value: { device_id: string; done: boolean; status: string; output: string; error?: string; exit_code?: number | null }) =>
+    this.s.request<DeviceTerminalJob>("POST", `/api/device-terminal/jobs/${enc(id)}/result`, value, { timeoutMs: 90000 });
+  deviceTerminalDevices = () => this.s.request<{ devices: TerminalCapabilities[] }>("GET", "/api/device-terminal/devices");
+  deviceTerminalJobs = (deviceId = "") => this.s.request<{ jobs: DeviceTerminalJob[] }>("GET", `/api/device-terminal/jobs${deviceId ? `?device_id=${enc(deviceId)}` : ""}`);
+  deviceTerminalJob = (id: string) => this.s.request<DeviceTerminalJob>("GET", `/api/device-terminal/jobs/${enc(id)}`);
+  stopDeviceTerminalJob = (id: string) => this.s.request<DeviceTerminalJob>("POST", `/api/device-terminal/jobs/${enc(id)}/stop`);
   setProjectRepos = (pid: string, repos: RepoRef[]) => this.s.request<Project>("PATCH", `/api/projects/${enc(pid)}`, { repos });
   proposals = (pid: string) => this.s.request<NoteProposal[]>("GET", `/api/projects/${enc(pid)}/kb/proposals`);
   acceptProposal = (id: number) => this.s.request("POST", `/api/kb/proposals/${id}/accept`);

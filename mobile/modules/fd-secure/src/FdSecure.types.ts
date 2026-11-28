@@ -15,6 +15,32 @@ export type Capabilities = {
   biometry: boolean;
   mtls: boolean;
   appAttest: boolean;
+  terminal?: boolean;
+};
+
+export type NativeTerminalConfig = {
+  deviceId: string;
+  mode: "read" | "workspace" | "allowlist" | "extended";
+  allowlist: string[];
+};
+
+export type NativeTerminalRequest = {
+  id: string;
+  deviceId: string;
+  command: string;
+  cwd: string;
+  approval: string;
+  timeoutSeconds: number;
+};
+
+export type NativeTerminalJob = {
+  id: string;
+  status: "running" | "done" | "error" | "cancelled" | "timeout";
+  output?: string;
+  error: string;
+  exit_code?: number | null;
+  truncated: boolean;
+  next_offset?: number;
 };
 
 export type NativeHttpRequest = {

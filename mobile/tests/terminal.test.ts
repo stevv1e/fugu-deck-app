@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { argsHash } from "../src/core/crypto";
+import { terminalCommandRisk, terminalJobAllowed, type DeviceTerminalJob } from "../src/core/terminal";
+
+const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
+
+function job(extra: Partial<DeviceTerminalJob> = {}): DeviceTerminalJob {
+  return {
+    id: "job-1", device_id: "d-windows", command: "Get-Location", cwd: "C:\\Work", shell: "powershell",
+    risk: "read", timeout_seconds: 120, status: "queued", origin: "agent", args: { device_id: "d-windows", command: "Get-Location" }, ...extra,
+  };
+}
+
+test("terminal risk matches conservative cross-shell policy", () => {
+  assert.equal(terminalCommandRisk("Get-Content README.md"), "read");
+  assert.equal(terminalCommandRisk("git status"), "read");
+  assert.equal(terminalCommandRisk("Get-Content a; Set-Content b x"), "write");
+  assert.equal(terminalCommandRisk("Get-Content a > copy"), "write");
+  assert.equal(terminalCommandRisk("Get-Content a; Remove-Item b"), "dangerous");
+  assert.equal(terminalCommandRisk("git reset --hard HEAD"), "dangerous");
+  assert.throws(() => terminalCommandRisk("x\0y"), /NUL/);
+});
+
+test("read command needs no proof but is bound to the target device", () => {
+  assert.equal(terminalJobAllowed(job(), "d-windows").risk, "read");
+  assert.throws(() => terminalJobAllowed(job(), "d-other"), /другому устройству/);
+});
+
+test("standalone signed approval binds exact original arguments", () => {
+  const args = { ...rawArgs };
+  const proof = JSON.stringify({ action: { type: "approve_tool", tool: "terminal_exec", args_sha256: argsHash(args), approve: true }, sig: "signature" });
+  const value = job({ command: rawArgs.command, risk: "write", args, approval: proof });
+  assert.equal(terminalJobAllowed(value, "d-windows").approval, proof);
+  assert.throws(() => terminalJobAllowed({ ...value, cwd: "C:\\Other" }, "d-windows"), /Подпись|подпись/);
+});
+
+test("cluster JWS payload must match arguments and tool", () => {
+  const action = { type: "tool_approve", tool: "terminal_exec", args_sha256: argsHash(rawArgs) };
+  const payload = Buffer.from(JSON.stringify(action)).toString("base64url");
+  const proof = `header.${payload}.signature`;
+  assert.equal(terminalJobAllowed(job({ command: rawArgs.command, risk: "write", args: rawArgs, approval: proof }), "d-windows").risk, "write");
+  assert.throws(() => terminalJobAllowed(job({ command: rawArgs.command, risk: "write", args: rawArgs, approval: "not-a-proof" }), "d-windows"), /Подпись/);
+});
+
+test("danger classification is recomputed locally instead of trusting server label", () => {
+  const value = job({ command: "Remove-Item x", risk: "read", args: { command: "Get-Location" }, approval: "" });
+  assert.throws(() => terminalJobAllowed(value, "d-windows"), /Подпись/);
+});

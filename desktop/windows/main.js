@@ -4,11 +4,13 @@ const { pathToFileURL } = require("url");
 const { registerFiles } = require("./files");
 const { registerNetwork } = require("./net");
 const { registerSecrets } = require("./secrets");
+const { registerTerminal } = require("./terminal");
 const { registerUpdates } = require("./update");
 
 registerNetwork(ipcMain);
 registerFiles(ipcMain, dialog, shell, () => app.getPath("temp"));
 registerSecrets(ipcMain, safeStorage);
+registerTerminal(ipcMain, () => app.getPath("documents"), dialog);
 registerUpdates(ipcMain, app);
 
 const dist = path.join(__dirname, "dist");

@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { routeFor, startPush } from "@/platform/push";
 import { ServersProvider } from "@/state/servers";
+import { DeviceTerminalProvider } from "@/state/deviceTerminal";
 import { ModuleSyncProvider } from "@/state/moduleSync";
 import { useRememberWorkspace } from "@/state/workspaceContext";
 import { DesktopShell } from "@/ui/DesktopShell";
@@ -56,10 +57,12 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <ServersProvider>
-          <ModuleSyncProvider>
-            <Themed />
-            {Platform.OS === "web" ? null : <PushRouter />}
-          </ModuleSyncProvider>
+          <DeviceTerminalProvider>
+            <ModuleSyncProvider>
+              <Themed />
+              {Platform.OS === "web" ? null : <PushRouter />}
+            </ModuleSyncProvider>
+          </DeviceTerminalProvider>
         </ServersProvider>
       </ThemeProvider>
     </SafeAreaProvider>

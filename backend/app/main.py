@@ -24,6 +24,7 @@ from .agent import Agent
 from .agent_rules import agent_problem
 from .config import get_settings
 from .db import DEFAULT_AGENT, DEFAULT_PROJECT, TALK_PROJECT, Database, new_id
+from .device_terminal import DeviceTerminalBroker, DeviceTerminalError, device_id_of
 from .events import Broker
 from .keyvault import KeyVault
 from .outbox import outbox
@@ -56,14 +57,18 @@ async def lifespan(app: FastAPI):
     skills = SkillStore(settings.skills_path)
     skills.seed()
     broker = Broker(db, all_users=settings.is_space)
+    device_terminal = DeviceTerminalBroker(db)
     state.update(db=db, providers=providers, skills=skills, broker=broker, vault=KeyVault(settings.key_ttl_seconds),
-                 catalog=ModelCatalog(settings), agent=Agent(db, settings, providers, skills, broker))
+                 catalog=ModelCatalog(settings), agent=Agent(db, settings, providers, skills, broker),
+                 device_terminal=device_terminal)
+    state["agent"].device_terminal = device_terminal
     media = MediaWorker(db, settings)
     state["media"] = media
     state["agent"].media = media
     if not settings.is_space:
         state.update(server_keys=devices.ServerKeys(settings.data_dir, settings.server_name),
                      device_auth=devices.DeviceAuth(auth.jwt_secret(settings) + ":device"))
+    await device_terminal.recover()
     await mark_interrupted()
     await media.start()
     scheduler = sched.Scheduler(db, fire_schedule)
@@ -135,6 +140,7 @@ async def current_user(request: Request) -> dict:
             u = await db().get_user(cl["sub"])
         u = dict(u)
         u["space_role"] = cl["role"]
+        u["_device_id"] = str(cl.get("did") or "")
         vault().touch(u["id"])
         return u
     authz = request.headers.get("authorization", "")
@@ -776,6 +782,96 @@ async def terminal_exec(body: TerminalIn, u: dict = Me):
     await conv_access(u, body.cid, "editor")
     run = await agent().start_terminal(body.cid, u, body.server, body.command, body.why, body.preview)
     return {"run_id": run.id}
+
+
+class LocalTerminalIn(BaseModel):
+    cid: str
+    device_id: str = Field(..., min_length=8, max_length=64)
+    command: str = Field(..., min_length=1, max_length=4000)
+    cwd: str = Field("", max_length=500)
+    shell: str = Field("powershell", pattern="^(powershell|cmd|sh)$")
+    timeout_seconds: int = Field(120, ge=1, le=3600)
+    wait: bool = True
+    why: str = Field("", max_length=500)
+
+
+@app.post("/api/terminal/local/exec")
+async def local_terminal_exec(body: LocalTerminalIn, u: dict = Me):
+    await conv_access(u, body.cid, "editor")
+    run = await agent().start_local_terminal(body.cid, u, body.model_dump(exclude={"cid"}))
+    return {"run_id": run.id}
+
+
+class DevicePollIn(BaseModel):
+    device_id: str = Field(..., min_length=8, max_length=64)
+    platform: str = Field(..., pattern="^(windows|android)$")
+    shells: list[str] = Field(default_factory=list, max_length=4)
+    mode: str = Field("read", pattern="^(read|workspace|allowlist|extended)$")
+    root: str = Field("", max_length=500)
+    wait_seconds: int = Field(20, ge=0, le=25)
+
+
+def terminal_device(user: dict, wanted: str) -> str:
+    did = device_id_of(user)
+    if not did:
+        raise HTTPException(503, "Токен пространства не привязан к устройству — обновите Control Plane")
+    if did != wanted:
+        raise HTTPException(403, "Нельзя получать команды другого устройства")
+    return did
+
+
+def device_terminal() -> DeviceTerminalBroker:
+    return state["device_terminal"]
+
+
+@app.post("/api/device-terminal/poll")
+async def device_terminal_poll(body: DevicePollIn, u: dict = Me):
+    did = terminal_device(u, body.device_id)
+    return await device_terminal().poll(u, did, body.model_dump(), body.wait_seconds)
+
+
+class DeviceResultIn(BaseModel):
+    device_id: str = Field(..., min_length=8, max_length=64)
+    done: bool = False
+    status: str = Field("running", max_length=20)
+    output: str = Field("", max_length=600000)
+    error: str = Field("", max_length=2000)
+    exit_code: int | None = None
+
+
+@app.post("/api/device-terminal/jobs/{jid}/result")
+async def device_terminal_result(jid: str, body: DeviceResultIn, u: dict = Me):
+    did = terminal_device(u, body.device_id)
+    try:
+        return await device_terminal().result(u, did, jid, body.model_dump())
+    except DeviceTerminalError as error:
+        raise HTTPException(409, str(error))
+
+
+@app.get("/api/device-terminal/devices")
+async def device_terminal_devices(u: dict = Me):
+    return {"devices": await device_terminal().devices(u["id"])}
+
+
+@app.get("/api/device-terminal/jobs")
+async def device_terminal_jobs(device_id: str = "", limit: int = 50, u: dict = Me):
+    return {"jobs": await device_terminal().jobs(u["id"], device_id, limit)}
+
+
+@app.get("/api/device-terminal/jobs/{jid}")
+async def device_terminal_job(jid: str, u: dict = Me):
+    try:
+        return await device_terminal().get(u["id"], jid)
+    except DeviceTerminalError as error:
+        raise HTTPException(404, str(error))
+
+
+@app.post("/api/device-terminal/jobs/{jid}/stop")
+async def device_terminal_stop(jid: str, u: dict = Me):
+    try:
+        return await device_terminal().cancel(u["id"], jid)
+    except DeviceTerminalError as error:
+        raise HTTPException(404, str(error))
 
 
 # ================================================================== проекты
@@ -1798,6 +1894,7 @@ async def approve(aid: str, body: ApprovalIn, u: dict = Me):
         raise HTTPException(404, "Запрос на подтверждение не найден или уже обработан")
     await need(u, run.project_id, "editor")
     nosign = bool((run.approval_meta.get(aid) or {}).get("nosign"))  # агент настроен «без подписи»
+    proof = ""
     if u.get("_device"):  # с телефона подтверждение «за» действует только с подписью ключом подтверждения (биометрия)
         meta = run.approval_meta.get(aid) or {}
         if (body.approve or body.action) and not (nosign and body.approve and not body.action):
@@ -1805,6 +1902,7 @@ async def approve(aid: str, body: ApprovalIn, u: dict = Me):
             state["device_auth"].check_action(body.action or {}, body.sig or "", d["confirm_jwk"], d["id"], {
                 "type": "approve_tool", "approval_id": aid, "tool": meta.get("name"),
                 "args_sha256": devices.args_hash(meta.get("args")), "approve": body.approve})
+            proof = json.dumps({"action": body.action, "sig": body.sig}, ensure_ascii=False)
     elif (run.approval_meta.get(aid) or {}).get("sign") and body.approve:
         # Команда на сервере: подписывается не «разрешение инструмента», а сама команда (ssh_write / ssh_danger).
         # Проверит подпись ssh-gateway (через keyguard) — у него же она и сгорит; здесь только сверка с тем, что
@@ -1840,7 +1938,8 @@ async def approve(aid: str, body: ApprovalIn, u: dict = Me):
         want = {"type": "tool_approve", "approval": aid, "tool": meta.get("name"), "args_sha256": devices.args_hash(meta.get("args"))}
         if any(a.get(k) != v for k, v in want.items()):
             raise HTTPException(403, "Подписано другое действие — не то, что ждёт подтверждения")
-    agent().resolve_approval(aid, body.approve, body.comment)
+        proof = body.jws or ""
+    agent().resolve_approval(aid, body.approve, body.comment, jws=proof)
     await broker().publish("run.approval_resolved", run.project_id, conversation_id=run.conversation_id,
                            run_id=run.id, approved=body.approve, by=u["display_name"])
     return {"ok": True}

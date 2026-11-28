@@ -1,7 +1,7 @@
 """Вход в пространство кластера по короткоживущему токену control-plane.
 
 Токен: ES256, выпускает control-plane, живёт ~10 минут.
-  iss = deck-control-plane, aud = space:<id>, sub = user_id, nick, name, role (owner|editor|viewer), iat, exp
+  iss = deck-control-plane, aud = space:<id>, sub = user_id, nick, name, role (owner|editor|viewer), did = device_id, iat, exp
 Пространство знает только публичный ключ — подделать токен или выпустить себе другую роль нельзя.
 """
 from __future__ import annotations

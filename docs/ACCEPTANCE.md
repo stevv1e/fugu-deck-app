@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 28.11.2026, Android/Space 0.23.0, Keyguard 0.15.0, Windows stable 0.18.1, Control Plane 0.12.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
+Снимок: 28.11.2026, main Android/Space 0.24.0, Keyguard 0.15.0, Windows stable 0.18.1, main Control Plane 0.16.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -8,7 +8,9 @@
 
 | Область | Проверено | Результат |
 | --- | --- | --- |
-| Backend | 142 passed в main со schema v31, durable runs/media checkpoints, router, KB, PDF/OCR control и atomic sync revision: `cd backend && python -m pytest -q` | PASS |
+| Backend | 155 passed в main 0.24.0 со schema v32, durable runs/media, KB, PDF/OCR, atomic sync и device terminal; `cd backend && python -m pytest -q` | PASS |
+| Local terminal core | 13 backend tests: настоящая DPoP-регистрация и подпись write в режиме `none`, long poll, чужое устройство, отмена, restart/no-replay; 5 cross-client proof/risk tests; 21 Electron test, включая ConPTY args, no-profile/no-AutoRun, env, cwd, output/stop | PASS в main |
+| Control Plane device binding | Go 1.26 tests: Space token содержит подписанный `did` активного устройства и сохраняет прежние claims | PASS в main 0.16.0 |
 | E2EE automatic core | Offline merge независимых модулей, tombstones, явный concurrent conflict и доминирование resolution, passphrase rewrap, ciphertext authentication, атомарная гонка двух PUT и migration v30→v31; отдельный реальный HTTP-прогон двух клиентов до revision 5 подтвердил merge/conflict и отсутствие module ID/Git URL на сервере | PASS |
 | E2EE release/rollout 0.23.0 | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175630012) и [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46175610586); APK size 54246643, SHA-256 `76364b72…f452`, разрешённый cert и signed manifest проверены; Space digest `sha256:708bd57b…b3`, cosign/schema v31 проверены; оба sleeping Space обновлены, лендинг отдаёт APK 0.23.0 | PASS |
 | Harness offline | Router 4/4; synthetic 20 files: map reduction 76,45%, одна функция 83 символа против 113580 исходных; live модели не запускались | PASS только offline |
@@ -60,6 +62,7 @@
 | Authenticode: доверенный publisher, NotSigned/чужой publisher, rollback на подписанный stable | 10 Electron tests в main и обязательная CI-проверка двух EXE | Не применимо | PENDING на следующем подписанном EXE |
 | Официальный и custom Git module, сетевые блокировки и журнал | module sandbox/signature/journal tests | PENDING | PENDING |
 | E2EE в обе стороны, offline merge, удаление, неверная/сменённая фраза, потеря конверта и конфликт версий | E2EE v2 round-trip, vector clocks, tombstones, resolution, atomic revision и DPAPI tests | PENDING на 0.23.0 | PENDING на следующем signed EXE |
+| Локальный терминал: read/write/danger, подпись с cwd/device, вывод, stop/timeout, offline и revoke | 13 backend + 5 client + 21 Electron tests; нативная сборка и реальные команды обязательны | PENDING на 0.24.0 | PENDING на следующем signed EXE 0.24.0 |
 | База знаний: источник, ревизия, fresh/stale/unavailable и ручная пометка | FTS5/BM25 и source-check tests | PENDING на 0.17.0 | PENDING на 0.17.0 |
 
 ## 3. Порядок ручного прогона
@@ -69,6 +72,7 @@
 3. На одном и том же пространстве проверить чат, модели, Drive и вложения на обоих устройствах.
 4. Для media использовать файл больше 250 МБ; отдельно проверить отмену, обрыв и возобновление.
 5. Проверить модули и E2EE, включая неверную фразу и одновременные offline-изменения.
-6. Заменить `PENDING` фактическим результатом; при ошибке завести issue и не помечать сценарий успешным.
+6. В терминале проверить read, подписанные write/danger, вывод, stop и timeout; затем offline/revoke и отсутствие новых задач.
+7. Заменить `PENDING` фактическим результатом; при ошибке завести issue и не помечать сценарий успешным.
 
 P0 считается завершённым только после заполнения этой таблицы фактическими результатами и успешного повторного CI без ручных обходов.

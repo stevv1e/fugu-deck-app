@@ -1,6 +1,6 @@
 import { NativeModule, requireOptionalNativeModule } from "expo";
 
-import type { Capabilities, FdSecureEvents, NativeHttpRequest, NativeKeyInfo } from "./FdSecure.types";
+import type { Capabilities, FdSecureEvents, NativeHttpRequest, NativeKeyInfo, NativeTerminalConfig, NativeTerminalJob, NativeTerminalRequest } from "./FdSecure.types";
 
 declare class FdSecureModule extends NativeModule<FdSecureEvents> {
   capabilities(): Capabilities;
@@ -16,6 +16,11 @@ declare class FdSecureModule extends NativeModule<FdSecureEvents> {
   openStream(id: string, req: NativeHttpRequest): void;
   closeStream(id: string): void;
   installApk(uri: string): boolean;
+  terminalConfigure?(config: NativeTerminalConfig): Record<string, unknown>;
+  terminalStart?(request: NativeTerminalRequest): NativeTerminalJob;
+  terminalRead?(id: string, offset: number): NativeTerminalJob;
+  terminalStop?(id: string): NativeTerminalJob;
+  terminalJobs?(): NativeTerminalJob[];
 }
 
 /** null — модуль не собран в это приложение (Expo Go, веб): работаем на программных ключах. */

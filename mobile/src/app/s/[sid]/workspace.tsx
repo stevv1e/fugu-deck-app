@@ -5,17 +5,19 @@ import { useApi, useLoad } from "@/state/hooks";
 import { Btn, Empty, Loading, Notice, Row, Screen } from "@/ui/kit";
 import { SectionHeading } from "@/ui/SectionHeading";
 import { Tabs, type TabItem } from "@/ui/Tabs";
+import { DeviceTerminal } from "@/ui/DeviceTerminal";
 import { WorkspaceGit } from "@/ui/WorkspaceGit";
 import { WorkspaceTasks } from "@/ui/WorkspaceTasks";
 import { WorkspaceTerminal } from "@/ui/WorkspaceTerminal";
 
-type Tab = "files" | "diff" | "ci" | "tasks" | "terminal";
+type Tab = "files" | "diff" | "ci" | "tasks" | "local" | "terminal";
 
 const TABS: TabItem<Tab>[] = [
   { id: "files", title: "Файлы" },
   { id: "diff", title: "Diff" },
   { id: "ci", title: "CI" },
   { id: "tasks", title: "Задачи" },
+  { id: "local", title: "Устройство" },
   { id: "terminal", title: "SSH" },
 ];
 
@@ -44,9 +46,11 @@ export default function Workspace() {
     {!api || !project ? <Loading /> : null}
     {api && project && ["files", "diff", "ci"].includes(tab) ? <WorkspaceGit api={api} repos={project.repos || []} mode={tab as "files" | "diff" | "ci"} /> : null}
     {api && tab === "tasks" ? <WorkspaceTasks api={api} sid={sid} /> : null}
-    {api && tab === "terminal" ? <>
+    {api && (tab === "local" || tab === "terminal") ? <>
       {conversations.data?.length ? <Row gap={7} style={{ flexWrap: "wrap" }}>{conversations.data.map((chat) => <Btn key={chat.id} small kind={chat.id === effectiveCid ? "primary" : "ghost"} title={chat.title} onPress={() => setCid(chat.id)} />)}</Row> : null}
-      {effectiveCid ? <WorkspaceTerminal api={api} cid={effectiveCid} /> : <Empty title="Нужен чат проекта" text="Создайте чат: через его агента SSH Gateway проверяет доступ к серверам." />}
+      {effectiveCid && tab === "local" ? <DeviceTerminal api={api} cid={effectiveCid} /> : null}
+      {effectiveCid && tab === "terminal" ? <WorkspaceTerminal api={api} cid={effectiveCid} /> : null}
+      {!effectiveCid ? <Empty title="Нужен чат проекта" text="Создайте чат: его агент используется для прав, подтверждений и общего журнала терминала." /> : null}
     </> : null}
   </Screen>;
 }

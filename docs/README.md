@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.22.0**. Опубликованы Android **0.22.0**, Space **0.22.0** и Keyguard **0.15.0**; Control Plane **0.12.0** и Space Operator **0.14.0** не меняются. Windows stable остаётся **0.18.1** до настройки Authenticode PFX.
+Актуально для **0.24.0**: Android/Space с локальным терминалом, Control Plane **0.16.0** с device-bound Space token, Keyguard **0.15.0** и Space Operator **0.14.0**. Windows stable остаётся **0.18.1** до настройки Authenticode PFX; основная ветка содержит Windows terminal 0.24.0.
 
 ## Документы
 
@@ -26,7 +26,8 @@ Fugu Deck — клиент AI-агентов для Android и Windows с общ
 - DPoP, mTLS, PKCE и компактные JWS-подписи действий;
 - изолированные Git-модули с pinned commit, SHA-256 и подписанным официальным каталогом;
 - транскрибация аудио/видео, отчёты, генерация изображений и Google Drive;
-- экспорт модулей и ручная E2EE-синхронизация без экспорта API-ключей.
+- локальный терминал Windows/Android с подписями write/danger и общим журналом агента;
+- экспорт модулей и автоматическая E2EE-синхронизация без экспорта API-ключей.
 
 ## Исходный код и установка
 

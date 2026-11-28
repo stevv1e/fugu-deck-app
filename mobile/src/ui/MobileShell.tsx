@@ -103,7 +103,7 @@ export function MobileShell({ children }: { children: ReactNode }) {
                   </Row>
                   <MenuLink title="Сменить пространство" text="Выбрать другое и вернуться к последнему месту" onPress={() => { setMore(false); setSwitcher(true); }} accent />
                   <MenuLink title={SECTION_LABELS.projects} text="Обзор, режимы, чаты и память" onPress={() => go(sectionPath("projects"))} />
-                  <MenuLink title="Workspace" text="Файлы, Git diff, CI и SSH" onPress={() => go(`/s/${activeSid}/workspace`)} />
+                  <MenuLink title="Workspace" text="Файлы, Git diff, CI, локальный терминал и SSH" onPress={() => go(`/s/${activeSid}/workspace`)} />
                   {projectId ? (
                     <>
                       <MenuLink title="Чаты проекта" onPress={() => go(`/s/${activeSid}/p/${projectId}`)} />

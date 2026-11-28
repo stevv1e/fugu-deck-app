@@ -1,0 +1,109 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+
+const { WindowsTerminal, cleanEnvironment, commandRisk, inside } = require("./terminal");
+
+function fixture(options = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-terminal-"));
+  const sender = { id: 1, once() {} };
+  const spawned = [];
+  const manager = new WindowsTerminal(() => root, {
+    ...options,
+    spawnPty(file, args, opts) {
+      const pty = { pid: 123, data: null, exit: null, killed: false, onData(cb) { this.data = cb; }, onExit(cb) { this.exit = cb; }, kill() { this.killed = true; } };
+      spawned.push({ file, args, opts, pty });
+      return pty;
+    },
+  });
+  manager.configure(sender, { root, mode: "workspace", allowlist: [], deviceId: "d-windows" });
+  return { root, sender, manager, spawned };
+}
+
+function request(root, extra = {}) {
+  return { id: "job-123456", device_id: "d-windows", command: "Get-Location", cwd: root, shell: "powershell", risk: "read", timeout_seconds: 10, ...extra };
+}
+
+test("risk is conservative and danger cannot hide behind a read command", () => {
+  assert.equal(commandRisk("Get-Content README.md"), "read");
+  assert.equal(commandRisk("git status"), "read");
+  assert.equal(commandRisk("Get-Content a; Set-Content b x"), "write");
+  assert.equal(commandRisk("Get-Content a > copy"), "write");
+  assert.equal(commandRisk("Get-Content a; Remove-Item b"), "dangerous");
+  assert.equal(commandRisk("git reset --hard HEAD"), "dangerous");
+});
+
+test("ConPTY uses PowerShell without profile and no inherited secrets", () => {
+  const { root, sender, manager, spawned } = fixture();
+  process.env.FUGU_TEST_SECRET = "must-not-leak";
+  const job = manager.start(sender, request(root));
+  assert.equal(job.status, "running");
+  const call = spawned[0];
+  assert.match(call.file, /powershell\.exe$/i);
+  assert.deepEqual(call.args.slice(0, 3), ["-NoLogo", "-NoProfile", "-Command"]);
+  assert.equal(call.opts.useConpty, true);
+  assert.equal(call.opts.env.FUGU_TEST_SECRET, undefined);
+  assert.equal(call.opts.env.OPENAI_API_KEY, undefined);
+  assert.equal(call.opts.env.USERPROFILE, root);
+  delete process.env.FUGU_TEST_SECRET;
+});
+
+test("cmd disables AutoRun", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.start(sender, request(root, { shell: "cmd", command: "dir" }));
+  assert.deepEqual(spawned[0].args, ["/D", "/S", "/C", "dir"]);
+});
+
+test("write and danger require proof; read-only mode still denies them", () => {
+  const { root, sender, manager } = fixture();
+  assert.throws(() => manager.start(sender, request(root, { command: "New-Item x" })), /подпись/);
+  assert.throws(() => manager.start(sender, request(root, { command: "Remove-Item x" })), /подпись/);
+  assert.equal(manager.start(sender, request(root, { command: "New-Item x", approval: "signed" })).status, "running");
+  manager.configure(sender, { root, mode: "read", allowlist: [], deviceId: "d-windows" });
+  assert.throws(() => manager.start(sender, request(root, { id: "job-other", command: "New-Item y", approval: "signed" })), /только чтение/);
+});
+
+test("cwd and device binding are enforced", () => {
+  const { root, sender, manager } = fixture();
+  assert.equal(inside(root, path.join(root, "sub")), true);
+  assert.equal(inside(root, path.dirname(root)), false);
+  assert.throws(() => manager.start(sender, request(root, { cwd: path.dirname(root) })), /за разрешённый корень/);
+  assert.throws(() => manager.start(sender, request(root, { device_id: "d-other" })), /другому устройству/);
+});
+
+test("allowlist is checked locally", () => {
+  const { root, sender, manager } = fixture();
+  manager.configure(sender, { root, mode: "allowlist", allowlist: ["git status"], deviceId: "d-windows" });
+  assert.equal(manager.start(sender, request(root, { command: "git status" })).status, "running");
+  assert.throws(() => manager.start(sender, request(root, { id: "job-other", command: "Get-Location" })), /allowlist/);
+});
+
+test("output, exit and stop are observable", () => {
+  const killed = [];
+  const { root, sender, manager, spawned } = fixture({ killTree: (pid) => killed.push(pid) });
+  manager.start(sender, request(root));
+  spawned[0].pty.data("hello");
+  assert.equal(manager.read(sender, "job-123456", 2).output, "llo");
+  manager.stop(sender, "job-123456");
+  spawned[0].pty.exit({ exitCode: 1 });
+  assert.equal(manager.read(sender, "job-123456").status, "cancelled");
+  assert.deepEqual(killed, [123]);
+  assert.equal(spawned[0].pty.killed, true);
+});
+
+test("output cap never grows without limit", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.start(sender, request(root));
+  spawned[0].pty.data("x".repeat(600 * 1024));
+  const job = manager.read(sender, "job-123456");
+  assert.equal(job.next_offset, 512 * 1024);
+  assert.equal(job.truncated, true);
+});
+
+test("clean environment has a fixed minimal PATH", () => {
+  const env = cleanEnvironment("C:\\Work");
+  assert.ok(!Object.keys(env).some((key) => /TOKEN|SECRET|API/i.test(key)));
+  assert.equal(env.TEMP, path.join("C:\\Work", ".tmp"));
+});

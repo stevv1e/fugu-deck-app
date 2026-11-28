@@ -25,13 +25,14 @@ class ToolContext:
     broker: Any = None
     run_id: str = ""  # запуск агента: по нему ведётся журнал использования заметок базы знаний
     ssh_need: str = ""       # какая подпись нужна шлюзу для текущей команды на сервере (ssh_write | ssh_danger)
-    approval_jws: str = ""   # подпись человека на текущее действие — инструмент передаёт её исполнителю
+    approval_jws: str = ""   # подтверждение человека в проверенном формате — для ssh-gateway или device channel
     talk: bool = False       # режим «Общение»: собеседник без Git, серверов и памяти
     agent: dict = field(default_factory=lambda: {"id": "fugu", "name": "Fugu", "tools": ["git", "ssh", "memory", "files", "skills"], "skills": ["*"]})
     ssh_preview: dict | None = None  # вывод пробного прогона команды (от шлюза) — показать при подтверждении
     git_status: dict | None = None  # проверенные Git-провайдеры запуска (agent.git_status)
     orchestrator: Any = None  # ссылка на Agent — для инструментов оркестратора (plan_task, delegate)
     run: Any = None  # текущий Run — из него под-прогоны берут ключи/бюджет/плательщика
+    device_terminal: Any = None  # защищённая очередь локальных команд устройств
 
     @property
     def project_id(self) -> str:
@@ -54,6 +55,8 @@ class Tool:
     title: str = ""
     # подтверждение человеком всегда, даже если подтверждения в настройках выключены
     always_confirm: bool = False
+    # эти уровни риска нельзя перевести в режим «без подписи» настройками агента
+    signed_risks: tuple[Risk, ...] = ()
     readonly: bool = False
 
     def schema(self) -> dict:
@@ -71,12 +74,13 @@ def _const(r: Risk):
 
 
 def tool(name: str, description: str, parameters: dict, *, risk: Risk | Callable = "read",
-         group: str = "general", title: str = "", always_confirm: bool = False):
+         group: str = "general", title: str = "", always_confirm: bool = False,
+         signed_risks: tuple[Risk, ...] = ()):
     def deco(fn):
         REGISTRY[name] = Tool(
             name=name, description=description, parameters=parameters, handler=fn,
             risk=risk if callable(risk) else _const(risk), group=group, title=title or name,
-            always_confirm=always_confirm, readonly=risk == "read",
+            always_confirm=always_confirm, signed_risks=signed_risks, readonly=risk == "read",
         )
         return fn
     return deco

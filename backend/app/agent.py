@@ -176,6 +176,7 @@ class Agent:
         self.broker = broker
         self.settings = settings
         self.providers = providers  # git-провайдеры из .env (только одиночный режим)
+        self.device_terminal = None  # назначает main после создания защищённой очереди устройств
         self.policy = ApprovalPolicy(settings.approval_mode)
         self.runs: dict[str, Run] = {}
         self.active: dict[str, str] = {}  # conversation_id -> run_id
@@ -345,7 +346,7 @@ class Agent:
                            readable_projects=readable, user=user or {}, skills=self.skills, broker=self.broker,
                            run_id=run.id if run else "", talk=project.get("id") == TALK_PROJECT,
                            git_status=run.git_status if run else None, agent=agent,
-                           orchestrator=self, run=run)
+                           orchestrator=self, run=run, device_terminal=self.device_terminal)
 
     async def cancel(self, run: Run) -> None:
         for child in run.children:
@@ -423,7 +424,7 @@ class Agent:
         if ag.get("id") and ag.get("id") != DEFAULT_AGENT or ag.get("instructions"):
             no = [x for x in AGENT_TOOLS if x not in (ag.get("tools") or AGENT_TOOLS)]
             parts.append(f"\n## Ты — агент «{ag.get('name') or ag.get('id')}»\n{ag.get('instructions') or ''}"
-                         + (f"\nУ тебя нет доступа к: {', '.join({'git': 'репозиториям', 'ssh': 'серверам', 'memory': 'памяти', 'files': 'файлам', 'skills': 'скилам', 'mcp': 'MCP-серверам', 'web': 'сайтам', 'media': 'медиа', 'drive': 'Google Drive'}[x] for x in no)}." if no else ""))
+                         + (f"\nУ тебя нет доступа к: {', '.join({'git': 'репозиториям', 'ssh': 'серверам', 'memory': 'памяти', 'files': 'файлам', 'skills': 'скилам', 'mcp': 'MCP-серверам', 'web': 'сайтам', 'media': 'медиа', 'drive': 'Google Drive', 'terminal': 'локальному терминалу'}[x] for x in no)}." if no else ""))
         p = ctx.project
         if p:
             parts.append(f"\n## Проект: {p['name']}\n{p.get('description') or ''}")
@@ -847,11 +848,12 @@ class Agent:
         approved: bool | None = None
         # Сначала правило конкретного действия, затем общая настройка агента и режим сервера.
         mode, signed = approval_mode(run.agent, self.policy.mode, name)
+        signed = signed or risk in tool.signed_risks
         policy = ApprovalPolicy(mode)
         # Команду на сервере исполняет ssh-gateway, и подпись человека нужна ему, а не нам: настройка «не спрашивать
         # подтверждений» на неё не действует. sign — действие, которое телефон подпишет вместо обычного разрешения.
         sign = ssh_tools.sign_request(ctx, args) if name == "ssh_exec" else None
-        waiting = policy.needs_approval(risk) or sign or tool.always_confirm
+        waiting = policy.needs_approval(risk) or risk in tool.signed_risks or sign or tool.always_confirm
         await self.db.save_run(run)
         await self.db.save_run_tool(run.id, call["id"], name, args, risk, "waiting_approval" if waiting else "pending")
         if waiting:
@@ -903,7 +905,7 @@ class Agent:
             await self.db.audit(run.conversation_id, name, args, approved, False, err)
             return out
 
-    # ------------------------------------------------------------ ручная SSH-команда Windows Workspace
+    # ------------------------------------------------------------ ручные SSH и локальные команды Workspace
     async def start_terminal(self, cid: str, user: dict, server: str, command: str,
                              why: str = "", preview: str = "") -> Run:
         conv = await self.db.get_conversation(cid) or {}
@@ -921,8 +923,22 @@ class Agent:
         await self._publish("run.started", run)
         return run
 
-    async def _run_terminal(self, run: Run, args: dict) -> None:
-        call = {"id": f"terminal_{run.id}", "function": {"name": "ssh_exec", "arguments": json.dumps(args)}}
+    async def start_local_terminal(self, cid: str, user: dict, args: dict) -> Run:
+        conv = await self.db.get_conversation(cid) or {}
+        keys: dict = {}
+        run = Run(id=new_id(), conversation_id=cid, model="terminal", requested_model="terminal",
+                  project_id=conv.get("project_id") or "", user=user, keys=keys,
+                  git=self._git_for(keys, cid, user.get("id", "")),
+                  agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT), on_event=self._persist_event)
+        args = {**args, "manual": True}
+        self.runs[run.id] = run
+        await self.db.save_run(run)
+        run.task = asyncio.create_task(self._run_terminal(run, args, "terminal_exec"))
+        await self._publish("run.started", run)
+        return run
+
+    async def _run_terminal(self, run: Run, args: dict, tool_name: str = "ssh_exec") -> None:
+        call = {"id": f"terminal_{run.id}", "function": {"name": tool_name, "arguments": json.dumps(args)}}
         try:
             await run.emit("start", model="terminal")
             raw = await self._exec_tool(run, call)

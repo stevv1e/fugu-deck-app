@@ -8,7 +8,7 @@ export const APPROVAL_MODES: [AgentApprovals, string][] = [
   ["none", "автоматически"],
 ];
 
-export const APPROVAL_ACTIONS: { id: AgentApprovalAction; title: string; description: string; access?: "git" | "memory" | "files" | "mcp" | "media" | "drive" }[] = [
+export const APPROVAL_ACTIONS: { id: AgentApprovalAction; title: string; description: string; access?: "git" | "memory" | "files" | "mcp" | "media" | "drive" | "terminal" }[] = [
   { id: "commit_files", title: "Коммиты", description: "Создание, изменение и удаление файлов в любой ветке, включая основную.", access: "git" },
   { id: "create_pull_request", title: "Pull / Merge Request", description: "Создание PR в GitHub и MR в GitLab.", access: "git" },
   { id: "create_branch", title: "Новые ветки", description: "Создание веток в подключённых репозиториях.", access: "git" },
@@ -23,6 +23,7 @@ export const APPROVAL_ACTIONS: { id: AgentApprovalAction; title: string; descrip
   { id: "process_pdf", title: "PDF и OCR", description: "Обработка всего PDF или выбранного диапазона страниц на выделенном worker.", access: "files" },
   { id: "media_cancel", title: "Остановка медиа-задач", description: "Отмена текущей обработки аудио, видео или PDF, включая удалённый OCR.", access: "media" },
   { id: "drive_import", title: "Импорт из Google Drive", description: "Скачивание или экспорт выбранного файла из Google Drive во вложения чата.", access: "drive" },
+  { id: "terminal_exec", title: "Локальный терминал", description: "Чтение — по режиму устройства; изменения и опасные команды всегда подписываются вместе с устройством и cwd.", access: "terminal" },
   { id: "delegate", title: "Запуск под-агентов", description: "Создание под-задач и повторный запуск под-агентов для исправлений." },
   { id: "mcp", title: "Изменения через MCP", description: "Все инструменты подключённых MCP-серверов, которые не помечены как чтение.", access: "mcp" },
 ];

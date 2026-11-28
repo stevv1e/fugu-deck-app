@@ -1,12 +1,12 @@
 {
   "name": "fugu-deck-desktop",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "description": "Fugu Deck desktop client (Electron over Expo web export)",
   "main": "main.js",
   "author": "Fugu Deck",
   "scripts": {
-    "test": "node --test net.test.js files.test.js update.test.js configure-signing.test.js secrets.test.js"
+    "test": "node --test net.test.js files.test.js update.test.js configure-signing.test.js secrets.test.js terminal.test.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -31,6 +31,7 @@
       "files.js",
       "net.js",
       "secrets.js",
+      "terminal.js",
       "update.js",
       "preload.js",
       "release.json",
@@ -50,5 +51,8 @@
       "oneClick": false,
       "perMachine": false
     }
+  },
+  "dependencies": {
+    "node-pty": "^1.1.0"
   }
 }

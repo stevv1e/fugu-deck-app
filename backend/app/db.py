@@ -435,11 +435,43 @@ SCHEMA = [
     ALTER TABLE sync_blobs ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
     UPDATE sync_blobs SET revision=1 WHERE revision=0;
     """,
+    # v32: локальный терминал устройств; начатая команда после перезапуска не ставится повторно
+    """
+    CREATE TABLE IF NOT EXISTS device_terminal_jobs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        conversation_id TEXT NOT NULL DEFAULT '',
+        run_id TEXT NOT NULL DEFAULT '',
+        command TEXT NOT NULL,
+        cwd TEXT NOT NULL DEFAULT '',
+        shell TEXT NOT NULL DEFAULT '',
+        risk TEXT NOT NULL,
+        timeout_seconds INTEGER NOT NULL DEFAULT 120,
+        status TEXT NOT NULL,
+        origin TEXT NOT NULL DEFAULT 'agent',
+        args TEXT NOT NULL DEFAULT '{}',
+        approval TEXT NOT NULL DEFAULT '',
+        output TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        exit_code INTEGER,
+        truncated INTEGER NOT NULL DEFAULT 0,
+        cancel_notified INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL,
+        started_at REAL,
+        finished_at REAL
+    );
+    CREATE INDEX IF NOT EXISTS idx_device_terminal_poll ON device_terminal_jobs(user_id,device_id,status,created_at);
+    CREATE INDEX IF NOT EXISTS idx_device_terminal_user ON device_terminal_jobs(user_id,created_at);
+    UPDATE agents SET tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal"]'
+        WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","media","drive"]';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
 DEFAULT_AGENT = "fugu"
-AGENT_TOOLS = ("git", "ssh", "memory", "files", "skills", "mcp", "web", "media", "drive")
+AGENT_TOOLS = ("git", "ssh", "memory", "files", "skills", "mcp", "web", "media", "drive", "terminal")
 # Режим «Общение»: его чаты живут в скрытом проекте — не видны среди проектов инжиниринга, а агент в них — собеседник
 # без инструментов Git, серверов и памяти (agent.py).
 TALK_PROJECT = "talk"
