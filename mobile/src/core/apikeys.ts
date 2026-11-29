@@ -16,6 +16,7 @@ export const KEY_PROVIDERS = [...LLM_PROVIDERS, "github", "gitlab", ...SERVICE_P
 /** Ключи моделей, Git и внешних сервисов — на экране разные кнопки. */
 export const GIT_PROVIDERS = ["github", "gitlab"] as const;
 export type KeyProvider = (typeof KEY_PROVIDERS)[number];
+export type WebhookBodyFormat = "json" | "raw";
 
 export type KeyPutRequest = { jws: string; enc: string; ct: string };
 /** Подписывает действие с заданным nonce (он же входит в AAD шифротекста) — signClusterAction. */
@@ -23,7 +24,7 @@ type Signer = (body: Record<string, unknown>, nonce: string) => Promise<{ jws: s
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
-export function buildWebhookSecret(endpoint: string, token: string): string {
+export function buildWebhookSecret(endpoint: string, token: string, bodyFormat: WebhookBodyFormat = "json"): string {
   const cleanUrl = endpoint.trim();
   const cleanToken = token.trim();
   let url: URL;
@@ -33,7 +34,8 @@ export function buildWebhookSecret(endpoint: string, token: string): string {
     throw new Error("Webhook: публичный HTTPS-домен, порт 443, без логина и IP-адреса");
   }
   if (cleanToken && (cleanToken.length < 8 || cleanToken.length > 128 || !/^[\x21-\x7e]+$/.test(cleanToken))) throw new Error("Bearer-токен: 8–128 печатных ASCII-символов без пробелов");
-  const secret = `v1.${b64u(utf8(JSON.stringify({ url: url.toString(), ...(cleanToken ? { token: cleanToken } : {}) })))}`;
+  if (bodyFormat !== "json" && bodyFormat !== "raw") throw new Error("Формат webhook: json или raw");
+  const secret = `v1.${b64u(utf8(JSON.stringify({ url: url.toString(), ...(cleanToken ? { token: cleanToken } : {}), ...(bodyFormat === "raw" ? { mode: "raw" } : {}) })))}`;
   if (secret.length > 512) throw new Error("Адрес и токен вместе слишком длинные");
   return secret;
 }
@@ -48,7 +50,7 @@ export function validateApiKey(key: string): string | null {
 
 export async function buildKeyPut(
   sign: Signer,
-  o: { hpkePub: Uint8Array; deviceId: string; provider: KeyProvider; apiKey: string; endpoint?: string },
+  o: { hpkePub: Uint8Array; deviceId: string; provider: KeyProvider; apiKey: string; endpoint?: string; bodyFormat?: WebhookBodyFormat },
 ): Promise<KeyPutRequest> {
   const apiKey = o.apiKey.trim();
   const bad = validateApiKey(apiKey);
@@ -58,7 +60,8 @@ export async function buildKeyPut(
   const aad = utf8(`key_put|${o.deviceId}|${o.provider}|${nonce}`);
   const { enc, ct } = hpkeSeal(o.hpkePub, utf8(HPKE_INFO), aad, utf8(apiKey));
   const signed = await sign(
-    { type: "key_put", provider: o.provider, key_hint: apiKey.slice(-4), ct_sha256: hex(sha256(concat(enc, ct))), ...(o.endpoint ? { endpoint: o.endpoint } : {}) },
+    { type: "key_put", provider: o.provider, key_hint: apiKey.slice(-4), ct_sha256: hex(sha256(concat(enc, ct))),
+      ...(o.endpoint ? { endpoint: o.endpoint } : {}), ...(o.bodyFormat ? { body_format: o.bodyFormat } : {}) },
     nonce,
   );
   return { ...signed, enc: b64(enc), ct: b64(ct) };

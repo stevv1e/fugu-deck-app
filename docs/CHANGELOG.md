@@ -2,6 +2,17 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.3 / Space 0.25.3 / Keyguard 0.17.1 — 29 ноября 2026
+
+- В настройках HTTPS webhook добавлен выбор **«Только текст»**: тело запроса содержит точный UTF-8-текст без JSON-объекта, поля `text` и кавычек. `Content-Type: application/json` сохраняется для совместимости с такими endpoint.
+- Прежний режим **JSON `{"text":"…"}`** остаётся по умолчанию; существующие подключения продолжают работать без изменения формата.
+- Формат входит в HPKE-конфигурацию и подписанное `body_format`, отображается до биометрии и сверяется keyguard после расшифровки.
+- Standalone получил `WEBHOOK_BODY_FORMAT=json|raw`. Добавлены backend, mobile и keyguard-тесты JSON/raw и неизвестных форматов.
+
+[Release 0.25.3](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.3) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.3/Fugu-Deck-Android-0.25.3-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.3/Fugu-Deck-Setup-0.25.3.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.3/SHA256SUMS.txt)
+
+Windows 0.25.3 остаётся намеренно unsigned и может вызвать SmartScreen. Для raw-режима пересохраните существующий webhook с выбором «Только текст».
+
 ## 0.25.2 — 29 ноября 2026
 
 - Исправлена PowerShell-интерполяция `${file}` в проверке Windows Release: прежний `$file:` вызывал ParserError до публикации уже собранного EXE.

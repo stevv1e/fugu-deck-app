@@ -137,6 +137,7 @@ class Settings(BaseSettings):
     google_oauth_client_secret: str = ""
     webhook_url: str = ""
     webhook_bearer_token: str = ""
+    webhook_body_format: Literal["json", "raw"] = "json"
 
     cors_origins: str = Field(default="", description="Только для локальной разработки")
 

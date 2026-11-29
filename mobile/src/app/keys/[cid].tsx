@@ -54,6 +54,7 @@ export default function Keys() {
   const [apiKey, setApiKey] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookText, setWebhookText] = useState("Проверка связи из Fugu Deck");
+  const [webhookFormat, setWebhookFormat] = useState<"json" | "raw">("json");
   const [armed, setArmed] = useState<KeyProvider | null>(null);
   const [limit, setLimit] = useState("");
 
@@ -99,13 +100,13 @@ export default function Keys() {
     let secret: string;
     let endpoint: string | undefined;
     try {
-      secret = provider === "webhook" ? buildWebhookSecret(webhookUrl, apiKey) : apiKey.trim();
+      secret = provider === "webhook" ? buildWebhookSecret(webhookUrl, apiKey, webhookFormat) : apiKey.trim();
       endpoint = provider === "webhook" ? new URL(webhookUrl.trim()).toString() : undefined;
     } catch (e) { return setMsg({ kind: "error", text: errText(e) }); }
     const bad = validateApiKey(secret);
     if (bad) return setMsg({ kind: "error", text: bad });
     void run("put", async (r) => {
-      const out = await putKey(await openClusterSession(r, r.api), await keysOf(r), r.hpke, provider, secret, endpoint);
+      const out = await putKey(await openClusterSession(r, r.api), await keysOf(r), r.hpke, provider, secret, endpoint, provider === "webhook" ? webhookFormat : undefined);
       setApiKey("");
       setWebhookUrl("");
       return provider === "webhook" ? "Webhook сохранён. Адрес и токен видит только keyguard." : `Ключ ${KEY_TITLES[provider]} сохранён: ${out.masked}. Его видит только keyguard.`;
@@ -168,7 +169,7 @@ export default function Keys() {
                   <Chip text={has ? "задан" : "нет"} color={has ? p.ok : undefined} />
                 </Row>
                 {pv === "webhook" && has ? <>
-                  <Txt kind="small">POST application/json с телом {"{\"text\":\"…\"}"}. Получатель и адрес агенту недоступны.</Txt>
+                  <Txt kind="small">POST application/json с JSON или только текстом — формат выбирается при подключении. Получатель и адрес агенту недоступны.</Txt>
                   <Field label="Тестовое сообщение" value={webhookText} onChangeText={setWebhookText} multiline maxLength={20000} />
                   <Btn title="Отправить на webhook" small onPress={sendWebhookTest} busy={busy === "webhook-test"} disabled={!webhookText.trim()} />
                 </> : null}
@@ -202,6 +203,12 @@ export default function Keys() {
           placeholder="https://bot.example.com/messages" hint="Публичный домен, порт 443. Секрет может быть в query-строке адреса." />
         <Field label="Bearer-токен (необязательно)" value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
           hint="Если задан, keyguard добавит заголовок Authorization: Bearer …" />
+        <Txt kind="label">формат тела</Txt>
+        <Row gap={6} style={{ flexWrap: "wrap" }}>
+          <Btn small title={'JSON {"text":"…"}'} kind={webhookFormat === "json" ? "primary" : "ghost"} onPress={() => setWebhookFormat("json")} />
+          <Btn small title="Только текст" kind={webhookFormat === "raw" ? "primary" : "ghost"} onPress={() => setWebhookFormat("raw")} />
+        </Row>
+        <Txt kind="small">В обоих режимах Content-Type: application/json. «Только текст» отправляет сам текст без JSON-объекта и кавычек.</Txt>
       </> : <Field label={`${git || service ? "Токен" : "Ключ"} ${KEY_TITLES[provider]}`} value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
         hint={HINTS[provider] ? `Где взять: ${HINTS[provider]}` : undefined} />}
       <Btn title={service ? "Сохранить подключение ⌁" : "Сохранить ключ ⌁"} onPress={save} busy={busy === "put"} disabled={provider === "webhook" ? !webhookUrl : !apiKey} />

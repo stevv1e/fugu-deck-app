@@ -198,6 +198,8 @@ test("webhook: endpoint и bearer-токен упаковываются для H
   const secret = buildWebhookSecret("https://bot.example.com/messages?key=secret", "bearer-token") as string;
   assert.match(secret, /^v1\.[A-Za-z0-9_-]+$/);
   assert.deepEqual(JSON.parse(fromUtf8(unb64(secret.slice(3)))), { url: "https://bot.example.com/messages?key=secret", token: "bearer-token" });
+  const raw = buildWebhookSecret("https://bot.example.com/messages", "", "raw") as string;
+  assert.deepEqual(JSON.parse(fromUtf8(unb64(raw.slice(3)))), { url: "https://bot.example.com/messages", mode: "raw" });
   for (const url of ["http://bot.example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://bot.example.com:8443/x"]) {
     assert.throws(() => buildWebhookSecret(url, ""), /Webhook/);
   }

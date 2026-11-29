@@ -52,8 +52,12 @@ class WebhookClient:
                 if not public_url(url):
                     raise WebhookError("Задайте WEBHOOK_URL: публичный https://домен/путь, порт 443")
                 headers = {"Authorization": f"Bearer {self.settings.webhook_bearer_token}"} if self.settings.webhook_bearer_token else {}
+            request = {"json": {"text": text}}
+            if not kgc.enabled() and self.settings.webhook_body_format == "raw":
+                request = {"content": text.encode("utf-8")}
+                headers["Content-Type"] = "application/json"
             async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=10), follow_redirects=False) as client:
-                response = await client.post(url, json={"text": text}, headers=headers)
+                response = await client.post(url, headers=headers, **request)
         except httpx.HTTPError as e:
             raise WebhookError("Webhook или keyguard недоступен") from e
         if not 200 <= response.status_code < 300:

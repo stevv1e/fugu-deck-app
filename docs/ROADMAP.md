@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение и Space 0.25.3 / Keyguard 0.17.1 — raw-text webhook
+
+- В подключении выбирается JSON `{"text":"…"}` или **только текст**; raw отправляет точные UTF-8-байты без объекта и кавычек, сохраняя `Content-Type: application/json`;
+- Формат входит в HPKE-секрет и отдельное подписанное поле `body_format`; keyguard сверяет его с отображённым при подключении;
+- Старые подключения без режима остаются JSON. Standalone задаёт `WEBHOOK_BODY_FORMAT=json|raw`. Реальная доставка raw проверяется пользователем на своём endpoint.
+
 ### Приложение 0.25.2 — явный unsigned Windows Release
 
 - Release без сертификата разрешён только через `DECK_ALLOW_UNSIGNED_WINDOWS=true`; CI фиксирует политику и проверяет `NotSigned` обоих EXE;

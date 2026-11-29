@@ -30,8 +30,8 @@ export function driveOAuthStatus(s: ApiSession, state: string) {
   return s.request<DriveOAuthStatus>("GET", `/v1/drive/oauth/status?state=${encodeURIComponent(state)}`);
 }
 
-export async function putKey(s: ApiSession, keys: DeviceKeys, hpkePub: string, provider: KeyProvider, apiKey: string, endpoint?: string) {
-  const body = await buildKeyPut((b, n) => signClusterAction(keys, b, { nonce: n }), { hpkePub: unb64(hpkePub), deviceId: clusterDeviceId(keys), provider, apiKey, endpoint });
+export async function putKey(s: ApiSession, keys: DeviceKeys, hpkePub: string, provider: KeyProvider, apiKey: string, endpoint?: string, bodyFormat?: "json" | "raw") {
+  const body = await buildKeyPut((b, n) => signClusterAction(keys, b, { nonce: n }), { hpkePub: unb64(hpkePub), deviceId: clusterDeviceId(keys), provider, apiKey, endpoint, bodyFormat });
   return s.request<{ masked: string }>("POST", "/v1/keys", body);
 }
 

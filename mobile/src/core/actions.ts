@@ -21,7 +21,7 @@ export type Provider = LlmProvider | 'github' | 'gitlab' | 'google_drive' | 'web
 export type Role = 'reader' | 'editor' | 'owner' | 'none';
 
 export type ActionBody =
-  | { type: 'key_put'; provider: Provider; key_hint: string; ct_sha256: string; endpoint?: string }
+  | { type: 'key_put'; provider: Provider; key_hint: string; ct_sha256: string; endpoint?: string; body_format?: 'json' | 'raw' }
   | { type: 'key_delete'; provider: Provider }
   // MCP-сервер владельца: адрес и, если нужен, токен (HPKE, AAD "mcp_put|<device_id>|<id>|<nonce>"); token_hint и
   // ct_sha256 — оба null без токена.
@@ -243,7 +243,7 @@ const SCHEMAS: { [T in ActionType]: Record<Exclude<RequiredKeys<Extract<ActionBo
 // Необязательные поля действия: старые приложения их не шлют, новый бэкенд их принимает. Если поле
 // присутствует — проверяется той же проверкой; отсутствует — не ошибка. Должно совпадать со схемой keyguard.
 const OPTIONAL: Partial<Record<ActionType, Record<string, Check>>> = {
-  key_put: { endpoint: str(240, /^https:\/\/[!-~]+$/) },
+  key_put: { endpoint: str(240, /^https:\/\/[!-~]+$/), body_format: oneOf('json', 'raw') },
   agent_rights: {
     write_without_confirm: bool,
     write_auto_until: nullable(int(0, 4_102_444_800)), // до ~2100 года, в секундах
@@ -275,6 +275,7 @@ export function validateAction(input: unknown): ActionBody {
   if (a.type === 'grant' && (a.provider === 'github' || a.provider === 'gitlab') !== (a.model === 'git'))
     throw bad('model', 'для GitHub/GitLab модель — «git», для остальных провайдеров — имя модели');
   if (a.type === 'key_put' && (a.provider === 'webhook') !== (typeof a.endpoint === 'string')) throw bad('endpoint', 'нужен только для webhook и обязателен для него');
+  if (a.type === 'key_put' && a.provider !== 'webhook' && a.body_format !== undefined) throw bad('body_format', 'разрешён только для webhook');
   if (a.type === 'mcp_put' && (a.token_hint === null) !== (a.ct_sha256 === null)) throw bad('token_hint', 'токен и его хеш — вместе');
   if (a.type === 'ssh_danger' && a.typed_server !== a.server) throw bad('typed_server', 'имя сервера введено неверно');
   return a;
@@ -310,7 +311,8 @@ export function describeAction(a: ActionEnvelope): ActionDescription {
     case 'key_put':
       return {
         title: a.provider === 'webhook' ? 'Подключить HTTPS webhook' : 'Сохранить ключ API — его увидит только keyguard',
-        lines: [`Провайдер: ${PROVIDER_NAMES[a.provider]}`, ...(a.endpoint ? [`Endpoint: ${a.endpoint}`] : []), `Ключ: …${a.key_hint}`],
+        lines: [`Провайдер: ${PROVIDER_NAMES[a.provider]}`, ...(a.endpoint ? [`Endpoint: ${a.endpoint}`] : []),
+          ...(a.body_format ? [`Формат тела: ${a.body_format === 'raw' ? 'только текст' : 'JSON {"text":"…"}'}`] : []), `Ключ: …${a.key_hint}`],
         danger: false,
       };
     case 'key_delete':

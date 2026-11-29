@@ -86,10 +86,11 @@ python -m pytest -q
 
 ### HTTPS webhook
 
-- Кластерный client сохраняет `webhook` через существующий HPKE `key_put`, но дополнительно подписывает обязательный `endpoint`. Keyguard сравнивает подписанный URL с URL внутри расшифрованного секрета. Для других провайдеров поле `endpoint` запрещено; общие action vectors обновляются через `mobile/tests/vectors.ts`.
+- Кластерный client сохраняет `webhook` через существующий HPKE `key_put`, но дополнительно подписывает обязательный `endpoint` и выбранный `body_format=json|raw`. Keyguard сравнивает подписанные URL/формат с расшифрованным секретом. Для других провайдеров эти поля запрещены; общие action vectors обновляются через `mobile/tests/vectors.ts`.
+- JSON-режим отправляет `{"text":"…"}`. Raw-режим отправляет точные UTF-8-байты текста без объекта и кавычек, сохраняя `Content-Type: application/json` для endpoint, которые читают raw body с таким заголовком.
 - Space вызывает только `POST /webhook/send` keyguard с `{"text":"…"}`. Keyguard получает URL/Bearer из OpenBao, использует существующий публичный egress transport с проверкой IP после DNS и не следует редиректам. В ответ Space получает только `ok/status`, без тела внешнего ответа.
 - `POST /api/webhook/send` — ручная проверка владельцем; вызов пишется в audit как `webhook_send`. Agent tool использует тот же `WebhookClient` и группу доступа `webhook`.
-- Standalone задаёт `WEBHOOK_URL=https://домен/путь` и необязательный `WEBHOOK_BEARER_TOKEN`. Это конфигурация администратора, а не аргументы модели. Не записывайте реальный URL с query-secret в публичную документацию или журналы.
+- Standalone задаёт `WEBHOOK_URL=https://домен/путь`, `WEBHOOK_BODY_FORMAT=json|raw` и необязательный `WEBHOOK_BEARER_TOKEN`. Это конфигурация администратора, а не аргументы модели. Не записывайте реальный URL с query-secret в публичную документацию или журналы.
 - Проверки находятся в `backend/tests/test_webhook.py` и `keyguard/webhook_test.go`: формат секрета, строгий JSON, фиксированный URL/Bearer, HTTPS mock, приватные/IP-адреса, ручной API и audit. Живой пользовательский endpoint этими тестами не вызывается.
 
 ### Локальный терминал устройств
@@ -130,7 +131,7 @@ Offline проверяет разметку router и размер контек�
 
 ### Подпись Windows и явный unsigned-режим
 
-Текущий Release 0.25.2 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
+Текущий Release 0.25.3 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
 
 - `configure-signing.js` записывает в `release.json` `windowsPublisher` и `allowUnsigned`; обычная main-сборка без флага получает `allowUnsigned=false`;
 - Release без PFX требует явный `DECK_ALLOW_UNSIGNED_WINDOWS=true`. CI проверяет оба EXE через `Get-AuthenticodeSignature` и требует `NotSigned`; в журнале есть предупреждение об отсутствии Authenticode;
