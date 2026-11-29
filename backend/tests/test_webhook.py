@@ -46,9 +46,9 @@ async def test_standalone_raw_text_keeps_json_content_type(monkeypatch):
     settings = Settings(webhook_url="https://bot.example.com/messages", webhook_body_format="raw")
     await WebhookClient(settings).send("Только текст")
     _, call, _ = FakeClient.calls[0]
-    assert call["content"] == "Только текст".encode("utf-8")
+    assert call["json"] == "Только текст"
     assert call["headers"] == {"Content-Type": "application/json"}
-    assert "json" not in call
+    assert "content" not in call
 
 
 @pytest.mark.asyncio

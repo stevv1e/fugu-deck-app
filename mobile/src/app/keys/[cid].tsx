@@ -208,7 +208,7 @@ export default function Keys() {
           <Btn small title={'JSON {"text":"…"}'} kind={webhookFormat === "json" ? "primary" : "ghost"} onPress={() => setWebhookFormat("json")} />
           <Btn small title="Только текст" kind={webhookFormat === "raw" ? "primary" : "ghost"} onPress={() => setWebhookFormat("raw")} />
         </Row>
-        <Txt kind="small">В обоих режимах Content-Type: application/json. «Только текст» отправляет сам текст без JSON-объекта и кавычек.</Txt>
+        <Txt kind="small">В обоих режимах Content-Type: application/json. «Только текст» отправляет JSON-строку без объекта: {"\"текст\""}; переносы и специальные символы экранируются.</Txt>
       </> : <Field label={`${git || service ? "Токен" : "Ключ"} ${KEY_TITLES[provider]}`} value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
         hint={HINTS[provider] ? `Где взять: ${HINTS[provider]}` : undefined} />}
       <Btn title={service ? "Сохранить подключение ⌁" : "Сохранить ключ ⌁"} onPress={save} busy={busy === "put"} disabled={provider === "webhook" ? !webhookUrl : !apiKey} />

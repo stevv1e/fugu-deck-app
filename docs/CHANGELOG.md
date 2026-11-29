@@ -2,6 +2,14 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.4 / Space 0.25.4 / Keyguard 0.17.2 — 29 ноября 2026
+
+- Исправлен режим webhook **«Только текст»**: теперь значение сериализуется как JSON-строка, например `"Текст сообщения"`, без объекта и поля `text`.
+- Переносы строк, кавычки, обратная косая и другие специальные символы корректно экранируются. `Content-Type: application/json` сохраняется.
+- Это исправляет совместимость с endpoint, которые принимают JSON string, но отклоняют незакавыченный raw text или объект.
+
+[Release 0.25.4](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.4) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.4/Fugu-Deck-Android-0.25.4-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.4/Fugu-Deck-Setup-0.25.4.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.4/SHA256SUMS.txt)
+
 ## 0.25.3 / Space 0.25.3 / Keyguard 0.17.1 — 29 ноября 2026
 
 - В настройках HTTPS webhook добавлен выбор **«Только текст»**: тело запроса содержит точный UTF-8-текст без JSON-объекта, поля `text` и кавычек. `Content-Type: application/json` сохраняется для совместимости с такими endpoint.
