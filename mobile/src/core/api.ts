@@ -62,12 +62,12 @@ export type ScheduleInput = Partial<Pick<Schedule, "title" | "prompt" | "kind" |
 export type ProjectExport = { format: string; name: string; description: string; instructions: string; skills: unknown[]; memories: unknown[] };
 
 /** Агент пространства: имя, модель («» — модель чата), инструкции, доступы и скилы («*» — все). */
-export type AgentTool = "git" | "ssh" | "terminal" | "memory" | "files" | "skills" | "mcp" | "web" | "media" | "drive";
+export type AgentTool = "git" | "ssh" | "terminal" | "memory" | "files" | "skills" | "mcp" | "web" | "media" | "drive" | "webhook";
 /** Подтверждения действий агента: "" — как на сервере; sign — с подписью; tap — без подписи; dangerous — только опасные; none — без подтверждений. */
 export type AgentApprovals = "" | "sign" | "tap" | "dangerous" | "none";
 export type AgentApprovalAction = "commit_files" | "create_pull_request" | "create_branch" | "create_repo" | "project_repo_set" |
   "memory_save" | "memory_update" | "memory_link" | "memory_delete" | "create_file" | "delegate" | "mcp" |
-  "transcribe_media" | "process_pdf" | "media_cancel" | "drive_import" | "terminal_exec";
+  "transcribe_media" | "process_pdf" | "media_cancel" | "drive_import" | "webhook_send" | "terminal_exec";
 export type SpaceAgent = {
   id: string; name: string; model: string; instructions: string; tools: AgentTool[]; skills: string[];
   approvals?: AgentApprovals; approval_rules?: Partial<Record<AgentApprovalAction, AgentApprovals>>;
@@ -98,6 +98,7 @@ export class DeckApi {
   constructor(readonly s: DeviceSession) {}
 
   config = () => this.s.request<AppConfig>("GET", "/api/config");
+  webhookSend = (text: string) => this.s.request<{ ok: boolean; status: number }>("POST", "/api/webhook/send", { text });
   refreshModels = (provider: string) => this.s.request<{ models: string[]; total: number }>("POST", `/api/models/refresh?provider=${enc(provider)}`);
   addModelEndpoint = (value: CustomEndpointInput) => this.s.request("POST", "/api/models/endpoints", value);
   deleteModelEndpoint = (id: string) => this.s.request("DELETE", `/api/models/endpoints/${enc(id)}`);

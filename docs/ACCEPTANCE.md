@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 28.11.2026, Android/Space 0.24.0, Keyguard 0.15.0, Windows stable 0.18.1, Control Plane 0.16.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
+Снимок: 29.11.2026, Android/Space 0.25.0, Keyguard 0.17.0, Windows stable 0.18.1, Control Plane 0.16.0, Space Operator 0.14.0; ручные сценарии нового релиза ещё не закрыты. Authenticode реализован в main, но следующий подписанный Windows Release заблокирован отсутствием PFX.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -8,7 +8,9 @@
 
 | Область | Проверено | Результат |
 | --- | --- | --- |
-| Backend | 155 passed в main 0.24.0 со schema v32, durable runs/media, KB, PDF/OCR, atomic sync и device terminal; `cd backend && python -m pytest -q` | PASS |
+| Webhook core 0.25.0 | Backend 160 passed, включая direct/keyguard client, строгие лимиты, ручной API и audit; mobile 86 passed / 2 skipped с настоящим `kgcheck`, TypeScript/lint/web export; keyguard Go vet/race и HTTPS mock с фиксированным endpoint/Bearer | PASS локально |
+| Webhook release/rollout | GitHub validation, APK 0.25.0, подписанные Space/Keyguard images и развёртывание | PENDING |
+| Backend | 160 passed в main 0.25.0 со schema v33, webhook, durable runs/media, KB, PDF/OCR, atomic sync и device terminal; `cd backend && python -m pytest -q` | PASS |
 | Local terminal core | 13 backend tests: настоящая DPoP-регистрация и подпись write в режиме `none`, long poll, чужое устройство, отмена, restart/no-replay; 5 cross-client proof/risk tests; 21 Electron test, включая ConPTY args, no-profile/no-AutoRun, env, cwd, output/stop | PASS |
 | Control Plane device binding | Go 1.26 tests: Space token содержит подписанный `did` активного устройства и сохраняет прежние claims | PASS |
 | Public validation 0.24.0 | Backend 155, mobile lint/typecheck/tests, action vectors, настоящий keyguard `kgcheck`, web export, Electron 21 и нативная Windows main | [PASS](https://github.com/stevv1e/fugu-deck-app/actions/runs/46188565048) · [Windows](https://github.com/stevv1e/fugu-deck-app/actions/runs/46188565060) |
@@ -56,6 +58,7 @@
 | Личные и общие пространства, проекты и участники | navigation/team tests | Общие данные подтверждены ранее; повторить на 0.15.1 | Общие данные подтверждены ранее; повторить на 0.15.1 |
 | Чат, streaming, остановка ответа и multi-model | backend/mobile tests | Модели подтверждены ранее; полный сценарий PENDING | Модели подтверждены ранее; полный сценарий PENDING |
 | Переключатель Инжиниринг/Общение с историей и возвратом исходного проекта | backend migration/move test и typecheck | PENDING на 0.18.1 | PENDING на 0.18.1 |
+| Webhook: сохранение с подписью endpoint, ручная отправка, агент и смена/удаление подключения | backend/mobile/keyguard tests с моками; живой URL специально не вызывался | PENDING на 0.25.0 | PENDING на следующем signed EXE |
 | Drive: read, write и create folder | backend tests с моками API | Create folder подтверждён ранее; read/write PENDING | PENDING |
 | Media больше 250 МБ: загрузка, отмена и восстановление частей | chunk upload tests и production worker 582 МБ | PENDING | PENDING |
 | PDF/OCR: диапазон, прогресс по страницам, удалённая отмена и восстановление | backend/worker/keyguard tests и mobile timeline test | PENDING на 0.22.0 | PENDING на следующем signed EXE |

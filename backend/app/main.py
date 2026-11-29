@@ -484,6 +484,23 @@ async def config(u: dict = Me):
     }
 
 
+class WebhookMessageIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=20000)
+
+
+@app.post("/api/webhook/send")
+async def send_webhook_message(body: WebhookMessageIn, u: dict = Me):
+    owner_only(u)
+    from .webhook import WebhookClient, WebhookError
+    try:
+        result = await WebhookClient(settings).send(body.text)
+    except WebhookError as e:
+        await db().audit(None, "webhook_send", {"text": body.text}, True, False, str(e))
+        raise HTTPException(400, str(e)) from e
+    await db().audit(None, "webhook_send", {"text": body.text}, True, True, f"HTTP {result['status']}")
+    return result
+
+
 @app.post("/api/models/refresh")
 async def refresh_models(provider: str, u: dict = Me):
     """Получить реальные /models провайдера ключом текущего пользователя и пополнить каталог."""

@@ -2,6 +2,19 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.0 / Space 0.25.0 / Keyguard 0.17.0 — 29 ноября 2026
+
+- В **Подключения** добавлен произвольный HTTPS webhook: владелец сохраняет endpoint и необязательный Bearer-токен, затем может отправить тестовое сообщение кнопкой.
+- Агент получил инструмент `webhook_send`: `POST application/json` с телом `{"text":"…"}` только на заранее сохранённый адрес. Отдельное правило подтверждения находится в настройках агента.
+- Endpoint и токен шифруются на устройстве через HPKE для keyguard. Адрес показывается перед подписью и сверяется с расшифрованными настройками; модель не получает endpoint, query-secret или Bearer-токен.
+- Keyguard разрешает только публичные HTTPS-домены на порту 443, блокирует приватные адреса после DNS и не следует редиректам. Поддерживается любой ответ 2xx; текст ограничен 20 000 символов.
+- Standalone использует серверные `WEBHOOK_URL` и необязательный `WEBHOOK_BEARER_TOKEN`. SQLite schema v33 добавляет доступ webhook агенту Fugu по умолчанию; для остальных агентов он выдаётся отдельно.
+- Проверки: backend 160 passed, mobile 86 passed / 2 skipped с настоящим `kgcheck`, TypeScript/lint/web export, keyguard Go vet и race-тесты. Живая доставка на пользовательский endpoint остаётся отдельной приёмкой.
+
+[Скачать Android APK 0.25.0](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.0/Fugu-Deck-Android-0.25.0-arm64.apk) · [Release](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.0) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.0/SHA256SUMS.txt)
+
+Windows stable остаётся 0.18.1 до настройки Authenticode PFX.
+
 ## 0.24.0 / Space 0.24.0 / Control Plane 0.16.0 — 28 ноября 2026
 
 - В Workspace добавлена вкладка **«Устройство»**: локальный PowerShell/cmd через ConPTY на Windows и app-private `/system/bin/sh` на Android, без root и автоматической эскалации администратора.

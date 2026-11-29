@@ -6,18 +6,19 @@ import { useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
 
-import { GIT_PROVIDERS, LLM_PROVIDERS, SERVICE_PROVIDERS, validateApiKey, type KeyProvider } from "@/core/apikeys";
+import { DeckApi } from "@/core/api";
+import { buildWebhookSecret, GIT_PROVIDERS, LLM_PROVIDERS, SERVICE_PROVIDERS, validateApiKey, type KeyProvider } from "@/core/apikeys";
 import { deleteKey, driveOAuthStart, driveOAuthStatus, keyStatus, parseLimit, putKey, setSpendLimit, type KeyStatus } from "@/core/personal";
 import { keyProvider } from "@/platform/keys";
 import { getCluster, type ClusterRecord } from "@/state/cluster";
-import { openClusterSession } from "@/state/clusterSession";
+import { openClusterSession, spaceUrl } from "@/state/clusterSession";
 import { Btn, Card, Chip, errText, Field, Loading, Notice, Row, Screen, Txt } from "@/ui/kit";
 import { useTheme } from "@/ui/theme";
 
 const KEY_TITLES: Record<KeyProvider, string> = {
   sakana: "Sakana", anthropic: "Claude (Anthropic)", openai: "OpenAI", xai: "Grok (xAI)", google: "Google Gemini",
   kimi: "Kimi Code", moonshot: "Kimi (Moonshot Platform)", qwen: "Qwen (Alibaba Cloud)", mistral: "Mistral AI", minimax: "MiniMax", zai: "Z.AI GLM",
-  deepseek: "DeepSeek", github: "GitHub", gitlab: "GitLab", google_drive: "Google Drive",
+  deepseek: "DeepSeek", github: "GitHub", gitlab: "GitLab", google_drive: "Google Drive", webhook: "HTTPS webhook",
 };
 const HINTS: Partial<Record<KeyProvider, string>> = {
   sakana: "console.sakana.ai → API Keys",
@@ -51,6 +52,8 @@ export default function Keys() {
   const [msg, setMsg] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   const [provider, setProvider] = useState<KeyProvider>(service ? "google_drive" : kind === "git" ? "github" : "sakana");
   const [apiKey, setApiKey] = useState("");
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookText, setWebhookText] = useState("Проверка связи из Fugu Deck");
   const [armed, setArmed] = useState<KeyProvider | null>(null);
   const [limit, setLimit] = useState("");
 
@@ -93,12 +96,19 @@ export default function Keys() {
   };
 
   const save = () => {
-    const bad = validateApiKey(apiKey.trim());
+    let secret: string;
+    let endpoint: string | undefined;
+    try {
+      secret = provider === "webhook" ? buildWebhookSecret(webhookUrl, apiKey) : apiKey.trim();
+      endpoint = provider === "webhook" ? new URL(webhookUrl.trim()).toString() : undefined;
+    } catch (e) { return setMsg({ kind: "error", text: errText(e) }); }
+    const bad = validateApiKey(secret);
     if (bad) return setMsg({ kind: "error", text: bad });
     void run("put", async (r) => {
-      const out = await putKey(await openClusterSession(r, r.api), await keysOf(r), r.hpke, provider, apiKey.trim());
+      const out = await putKey(await openClusterSession(r, r.api), await keysOf(r), r.hpke, provider, secret, endpoint);
       setApiKey("");
-      return `Ключ ${KEY_TITLES[provider]} сохранён: ${out.masked}. Его видит только keyguard.`;
+      setWebhookUrl("");
+      return provider === "webhook" ? "Webhook сохранён. Адрес и токен видит только keyguard." : `Ключ ${KEY_TITLES[provider]} сохранён: ${out.masked}. Его видит только keyguard.`;
     });
   };
   const connectDrive = () => run("drive-oauth", async (r) => {
@@ -111,6 +121,12 @@ export default function Keys() {
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
     throw new Error("Google пока не подтвердил подключение. Если вы разрешили доступ, повторите проверку через минуту");
+  });
+  const sendWebhookTest = () => run("webhook-test", async (r) => {
+    const api = new DeckApi(await openClusterSession(r, spaceUrl(r)));
+    const out = await api.webhookSend(webhookText.trim());
+    setWebhookText("Проверка связи из Fugu Deck");
+    return `Сообщение доставлено на webhook: HTTP ${out.status}`;
   });
   const remove = (pv: KeyProvider) => run(`rm:${pv}`, async (r) => {
     await deleteKey(await openClusterSession(r, r.api), await keysOf(r), pv);
@@ -151,6 +167,11 @@ export default function Keys() {
                   <Txt style={{ fontWeight: "600" }}>{KEY_TITLES[pv]}</Txt>
                   <Chip text={has ? "задан" : "нет"} color={has ? p.ok : undefined} />
                 </Row>
+                {pv === "webhook" && has ? <>
+                  <Txt kind="small">POST application/json с телом {"{\"text\":\"…\"}"}. Получатель и адрес агенту недоступны.</Txt>
+                  <Field label="Тестовое сообщение" value={webhookText} onChangeText={setWebhookText} multiline maxLength={20000} />
+                  <Btn title="Отправить на webhook" small onPress={sendWebhookTest} busy={busy === "webhook-test"} disabled={!webhookText.trim()} />
+                </> : null}
                 {has ? (
                   armed === pv ? (
                     <>
@@ -170,16 +191,21 @@ export default function Keys() {
         </>
       ) : null}
 
-      {service ? <Btn title="Подключить через Google" onPress={connectDrive} busy={busy === "drive-oauth"} /> : null}
-      {service ? <Txt kind="small">Откроется Google: войдите и разрешите чтение Drive. Refresh token получит keyguard, вводить его вручную не нужно.</Txt> : null}
-      <Txt kind="label">{service ? "Резервный вариант: OAuth refresh token" : git ? "добавить или заменить токен" : "от какой ИИ ключ"}</Txt>
+      {service && provider === "google_drive" ? <Btn title="Подключить через Google" onPress={connectDrive} busy={busy === "drive-oauth"} /> : null}
+      {service && provider === "google_drive" ? <Txt kind="small">Откроется Google: войдите и разрешите чтение Drive. Refresh token получит keyguard, вводить его вручную не нужно.</Txt> : null}
+      <Txt kind="label">{service ? provider === "google_drive" ? "Резервный вариант: OAuth refresh token" : "добавить или заменить webhook" : git ? "добавить или заменить токен" : "от какой ИИ ключ"}</Txt>
       <Row gap={6} style={{ flexWrap: "wrap" }}>{list.map((pv) => (
         <Btn key={pv} small title={KEY_TITLES[pv]} kind={pv === provider ? "primary" : "ghost"} onPress={() => setProvider(pv)} />
       ))}</Row>
-      <Field label={`${git || service ? "Токен" : "Ключ"} ${KEY_TITLES[provider]}`} value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
-        hint={HINTS[provider] ? `Где взять: ${HINTS[provider]}` : undefined} />
-      <Btn title="Сохранить ключ ⌁" onPress={save} busy={busy === "put"} disabled={!apiKey} />
-      <Txt kind="small">Ключ шифруется на этом телефоне для keyguard — ни сервер, ни администратор его не видят. ⌁ — понадобится биометрия.</Txt>
+      {provider === "webhook" ? <>
+        <Field label="HTTPS endpoint" value={webhookUrl} onChangeText={setWebhookUrl} secureTextEntry autoCapitalize="none" autoCorrect={false}
+          placeholder="https://bot.example.com/messages" hint="Публичный домен, порт 443. Секрет может быть в query-строке адреса." />
+        <Field label="Bearer-токен (необязательно)" value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
+          hint="Если задан, keyguard добавит заголовок Authorization: Bearer …" />
+      </> : <Field label={`${git || service ? "Токен" : "Ключ"} ${KEY_TITLES[provider]}`} value={apiKey} onChangeText={setApiKey} secureTextEntry autoCapitalize="none" autoCorrect={false}
+        hint={HINTS[provider] ? `Где взять: ${HINTS[provider]}` : undefined} />}
+      <Btn title={service ? "Сохранить подключение ⌁" : "Сохранить ключ ⌁"} onPress={save} busy={busy === "put"} disabled={provider === "webhook" ? !webhookUrl : !apiKey} />
+      <Txt kind="small">Данные шифруются на этом устройстве для keyguard — ни Space, ни администратор их не видят. ⌁ — понадобится биометрия.</Txt>
     </Screen>
   );
 }

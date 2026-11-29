@@ -135,6 +135,8 @@ class Settings(BaseSettings):
     google_drive_refresh_token: str = ""
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
+    webhook_url: str = ""
+    webhook_bearer_token: str = ""
 
     cors_origins: str = Field(default="", description="Только для локальной разработки")
 

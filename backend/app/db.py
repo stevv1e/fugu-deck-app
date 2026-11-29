@@ -467,11 +467,16 @@ SCHEMA = [
     UPDATE agents SET tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal"]'
         WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","media","drive"]';
     """,
+    # v33: POST сообщений на подключённый владельцем HTTPS webhook
+    """
+    UPDATE agents SET tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal","webhook"]'
+        WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal"]';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
 DEFAULT_AGENT = "fugu"
-AGENT_TOOLS = ("git", "ssh", "memory", "files", "skills", "mcp", "web", "media", "drive", "terminal")
+AGENT_TOOLS = ("git", "ssh", "memory", "files", "skills", "mcp", "web", "media", "drive", "terminal", "webhook")
 # Режим «Общение»: его чаты живут в скрытом проекте — не видны среди проектов инжиниринга, а агент в них — собеседник
 # без инструментов Git, серверов и памяти (agent.py).
 TALK_PROJECT = "talk"

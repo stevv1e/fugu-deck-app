@@ -16,12 +16,12 @@
  */
 
 export type LlmProvider = 'sakana' | 'anthropic' | 'openai' | 'xai' | 'google' | 'kimi' | 'moonshot' | 'qwen' | 'mistral' | 'minimax' | 'zai' | 'deepseek';
-export type Provider = LlmProvider | 'github' | 'gitlab' | 'google_drive';
+export type Provider = LlmProvider | 'github' | 'gitlab' | 'google_drive' | 'webhook';
 /** none — исключить участника из пространства. */
 export type Role = 'reader' | 'editor' | 'owner' | 'none';
 
 export type ActionBody =
-  | { type: 'key_put'; provider: Provider; key_hint: string; ct_sha256: string }
+  | { type: 'key_put'; provider: Provider; key_hint: string; ct_sha256: string; endpoint?: string }
   | { type: 'key_delete'; provider: Provider }
   // MCP-сервер владельца: адрес и, если нужен, токен (HPKE, AAD "mcp_put|<device_id>|<id>|<nonce>"); token_hint и
   // ct_sha256 — оба null без токена.
@@ -162,7 +162,7 @@ const list =
 const MCP_ID = /^[a-z][a-z0-9-]{1,30}$/;
 /** Домен для агента: точное имя хоста строчными буквами, без «*» и IP. */
 export const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-const PROVIDERS = ['sakana', 'anthropic', 'openai', 'xai', 'google', 'kimi', 'moonshot', 'qwen', 'mistral', 'minimax', 'zai', 'deepseek', 'github', 'gitlab', 'google_drive'];
+const PROVIDERS = ['sakana', 'anthropic', 'openai', 'xai', 'google', 'kimi', 'moonshot', 'qwen', 'mistral', 'minimax', 'zai', 'deepseek', 'github', 'gitlab', 'google_drive', 'webhook'];
 const HOST = /^(?=.{1,253}$)([A-Za-z0-9-]{1,63}\.)*[A-Za-z0-9-]{1,63}$|^\d{1,3}(\.\d{1,3}){3}$|^\[[0-9A-Fa-f:]+\]$/;
 
 // Обязательные ключи типа (необязательные, с «?», живут в OPTIONAL и в обязательную схему не входят).
@@ -243,6 +243,7 @@ const SCHEMAS: { [T in ActionType]: Record<Exclude<RequiredKeys<Extract<ActionBo
 // Необязательные поля действия: старые приложения их не шлют, новый бэкенд их принимает. Если поле
 // присутствует — проверяется той же проверкой; отсутствует — не ошибка. Должно совпадать со схемой keyguard.
 const OPTIONAL: Partial<Record<ActionType, Record<string, Check>>> = {
+  key_put: { endpoint: str(240, /^https:\/\/[!-~]+$/) },
   agent_rights: {
     write_without_confirm: bool,
     write_auto_until: nullable(int(0, 4_102_444_800)), // до ~2100 года, в секундах
@@ -273,6 +274,7 @@ export function validateAction(input: unknown): ActionBody {
   if (a.type === 'grant' && a.key_until > a.until) throw bad('key_until', 'позже срока спонсорства');
   if (a.type === 'grant' && (a.provider === 'github' || a.provider === 'gitlab') !== (a.model === 'git'))
     throw bad('model', 'для GitHub/GitLab модель — «git», для остальных провайдеров — имя модели');
+  if (a.type === 'key_put' && (a.provider === 'webhook') !== (typeof a.endpoint === 'string')) throw bad('endpoint', 'нужен только для webhook и обязателен для него');
   if (a.type === 'mcp_put' && (a.token_hint === null) !== (a.ct_sha256 === null)) throw bad('token_hint', 'токен и его хеш — вместе');
   if (a.type === 'ssh_danger' && a.typed_server !== a.server) throw bad('typed_server', 'имя сервера введено неверно');
   return a;
@@ -296,6 +298,7 @@ const PROVIDER_NAMES: Record<Provider, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   google_drive: 'Google Drive',
+  webhook: 'HTTPS webhook',
 };
 const ROLE_NAMES: Record<Role, string> = { reader: 'читатель', editor: 'редактор', owner: 'владелец', none: 'исключить из пространства' };
 const usd = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -306,8 +309,8 @@ export function describeAction(a: ActionEnvelope): ActionDescription {
   switch (a.type) {
     case 'key_put':
       return {
-        title: 'Сохранить ключ API — его увидит только keyguard',
-        lines: [`Провайдер: ${PROVIDER_NAMES[a.provider]}`, `Ключ: …${a.key_hint}`],
+        title: a.provider === 'webhook' ? 'Подключить HTTPS webhook' : 'Сохранить ключ API — его увидит только keyguard',
+        lines: [`Провайдер: ${PROVIDER_NAMES[a.provider]}`, ...(a.endpoint ? [`Endpoint: ${a.endpoint}`] : []), `Ключ: …${a.key_hint}`],
         danger: false,
       };
     case 'key_delete':

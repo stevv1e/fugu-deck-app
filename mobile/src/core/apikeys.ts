@@ -6,12 +6,12 @@
  * Чей это ключ, keyguard определяет по устройству, подписавшему действие, — поля «пользователь» в действии нет.
  * key_hint — последние 4 символа ключа: их человек видит при подписи, keyguard сверяет с расшифрованным.
  */
-import { b64, concat, randomId, utf8 } from "./bytes";
+import { b64, b64u, concat, randomId, utf8 } from "./bytes";
 import { sha256 } from "./crypto";
 import { HPKE_INFO, hpkeSeal } from "./hpke";
 
 export const LLM_PROVIDERS = ["sakana", "anthropic", "openai", "xai", "google", "kimi", "moonshot", "qwen", "mistral", "minimax", "zai", "deepseek"] as const;
-export const SERVICE_PROVIDERS = ["google_drive"] as const;
+export const SERVICE_PROVIDERS = ["google_drive", "webhook"] as const;
 export const KEY_PROVIDERS = [...LLM_PROVIDERS, "github", "gitlab", ...SERVICE_PROVIDERS] as const;
 /** Ключи моделей, Git и внешних сервисов — на экране разные кнопки. */
 export const GIT_PROVIDERS = ["github", "gitlab"] as const;
@@ -23,6 +23,21 @@ type Signer = (body: Record<string, unknown>, nonce: string) => Promise<{ jws: s
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
+export function buildWebhookSecret(endpoint: string, token: string): string {
+  const cleanUrl = endpoint.trim();
+  const cleanToken = token.trim();
+  let url: URL;
+  try { url = new URL(cleanUrl); } catch { throw new Error("Нужен полный адрес https://домен/путь"); }
+  if (url.protocol !== "https:" || !url.hostname.includes(".") || /^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname) ||
+      url.username || url.password || (url.port && url.port !== "443") || url.hash || cleanUrl.length > 240) {
+    throw new Error("Webhook: публичный HTTPS-домен, порт 443, без логина и IP-адреса");
+  }
+  if (cleanToken && (cleanToken.length < 8 || cleanToken.length > 128 || !/^[\x21-\x7e]+$/.test(cleanToken))) throw new Error("Bearer-токен: 8–128 печатных ASCII-символов без пробелов");
+  const secret = `v1.${b64u(utf8(JSON.stringify({ url: url.toString(), ...(cleanToken ? { token: cleanToken } : {}) })))}`;
+  if (secret.length > 512) throw new Error("Адрес и токен вместе слишком длинные");
+  return secret;
+}
+
 /** Те же правила, что у keyguard: 8–512 печатных ASCII без пробелов (CR/LF — инъекция заголовков). */
 export function validateApiKey(key: string): string | null {
   if (key.length < 8 || key.length > 512) return "Ключ должен быть от 8 до 512 символов";
@@ -33,7 +48,7 @@ export function validateApiKey(key: string): string | null {
 
 export async function buildKeyPut(
   sign: Signer,
-  o: { hpkePub: Uint8Array; deviceId: string; provider: KeyProvider; apiKey: string },
+  o: { hpkePub: Uint8Array; deviceId: string; provider: KeyProvider; apiKey: string; endpoint?: string },
 ): Promise<KeyPutRequest> {
   const apiKey = o.apiKey.trim();
   const bad = validateApiKey(apiKey);
@@ -43,7 +58,7 @@ export async function buildKeyPut(
   const aad = utf8(`key_put|${o.deviceId}|${o.provider}|${nonce}`);
   const { enc, ct } = hpkeSeal(o.hpkePub, utf8(HPKE_INFO), aad, utf8(apiKey));
   const signed = await sign(
-    { type: "key_put", provider: o.provider, key_hint: apiKey.slice(-4), ct_sha256: hex(sha256(concat(enc, ct))) },
+    { type: "key_put", provider: o.provider, key_hint: apiKey.slice(-4), ct_sha256: hex(sha256(concat(enc, ct))), ...(o.endpoint ? { endpoint: o.endpoint } : {}) },
     nonce,
   );
   return { ...signed, enc: b64(enc), ct: b64(ct) };
