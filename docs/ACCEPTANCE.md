@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 29.11.2026, приложение 0.25.1, Space 0.25.0, Keyguard 0.17.0, Control Plane 0.16.0, Space Operator 0.14.0; Windows Release переведён на явный unsigned-режим без Authenticode, ручные сценарии нового релиза ещё не закрыты.
+Снимок: 29.11.2026, приложение 0.25.2, Space 0.25.0, Keyguard 0.17.0, Control Plane 0.16.0, Space Operator 0.14.0; Windows Release переведён на явный unsigned-режим без Authenticode, ручные сценарии нового релиза ещё не закрыты.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -8,7 +8,7 @@
 
 | Область | Проверено | Результат |
 | --- | --- | --- |
-| Windows unsigned 0.25.1 | 23 Electron tests: явный allow-флаг, Ed25519/SHA-256, отказ unsigned без политики, строгий signed-режим и чужой publisher; CI/EXE/manifest и реальная установка | PENDING |
+| Windows unsigned 0.25.2 | 23 Electron tests: явный allow-флаг, Ed25519/SHA-256, отказ unsigned без политики, строгий signed-режим и чужой publisher; CI/EXE/manifest и реальная установка | PENDING |
 | Webhook core 0.25.0 | Backend 160 passed, включая direct/keyguard client, строгие лимиты, ручной API и audit; mobile 86 passed / 2 skipped с настоящим `kgcheck`, TypeScript/lint/web export; keyguard Go vet/race и HTTPS mock с фиксированным endpoint/Bearer | PASS локально |
 | Public validation 0.25.0 | [Validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289820975), [Windows main](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289820847), [Platform validate/secret-scan/release](https://github.com/stevv1e/fugu-deck-platform/actions/runs/46289849824) | PASS |
 | Webhook release/rollout | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289912200), [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289846278); APK size 54287603, SHA-256 `18039350…4b92`, cert и Ed25519 manifest проверены, SHA256SUMS опубликован; Space digest `sha256:377a18d7…4dad` и Keyguard `sha256:26339cd0…fa60` прошли cosign, schema v33/tool проверены; GitOps Synced/Healthy, лендинг обновлён | PASS |

@@ -70,7 +70,7 @@ jobs:
             $signature = Get-AuthenticodeSignature -LiteralPath $file
             if ($policy.windowsPublisher) {
               if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -ne $env:DECK_WINDOWS_PUBLISHER) {
-                throw "Authenticode verification failed for $file: $($signature.Status)"
+                throw "Authenticode verification failed for ${file}: $($signature.Status)"
               }
             } elseif ($env:DECK_ALLOW_UNSIGNED_WINDOWS -eq "true" -and $policy.allowUnsigned) {
               if ($signature.Status -ne "NotSigned") { throw "Ожидался неподписанный EXE: $file" }

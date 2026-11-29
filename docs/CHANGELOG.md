@@ -2,6 +2,13 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.2 — 29 ноября 2026
+
+- Исправлена PowerShell-интерполяция `${file}` в проверке Windows Release: прежний `$file:` вызывал ParserError до публикации уже собранного EXE.
+- Явный unsigned-режим, проверки `NotSigned`, Ed25519-манифеста и SHA-256 сохранены.
+
+[Release 0.25.2](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.2) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.2/Fugu-Deck-Setup-0.25.2.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.2/SHA256SUMS.txt)
+
 ## 0.25.1 — 29 ноября 2026
 
 - Добавлен явный режим **unsigned Windows Release** для установок без Authenticode-сертификата. Он включается только переменной репозитория `DECK_ALLOW_UNSIGNED_WINDOWS=true` и не меняет строгость подписанного режима.

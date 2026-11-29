@@ -130,7 +130,7 @@ Offline проверяет разметку router и размер контек�
 
 ### Подпись Windows и явный unsigned-режим
 
-Текущий Release 0.25.1 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
+Текущий Release 0.25.2 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
 
 - `configure-signing.js` записывает в `release.json` `windowsPublisher` и `allowUnsigned`; обычная main-сборка без флага получает `allowUnsigned=false`;
 - Release без PFX требует явный `DECK_ALLOW_UNSIGNED_WINDOWS=true`. CI проверяет оба EXE через `Get-AuthenticodeSignature` и требует `NotSigned`; в журнале есть предупреждение об отсутствии Authenticode;
