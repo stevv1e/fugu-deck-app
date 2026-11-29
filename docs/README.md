@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.25.0**: Android/Space с локальным терминалом и HTTPS webhook, Control Plane **0.16.0**, Keyguard **0.17.0** и Space Operator **0.14.0**. Windows stable остаётся **0.18.1** до настройки Authenticode PFX; основная ветка содержит Windows terminal и webhook 0.25.0.
+Актуально для **0.25.1**: Android/Windows с локальным терминалом и HTTPS webhook, Space 0.25.0, Control Plane **0.16.0**, Keyguard **0.17.0** и Space Operator **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen.
 
 ## Документы
 

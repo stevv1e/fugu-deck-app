@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.1 — 29 ноября 2026
+
+- Добавлен явный режим **unsigned Windows Release** для установок без Authenticode-сертификата. Он включается только переменной репозитория `DECK_ALLOW_UNSIGNED_WINDOWS=true` и не меняет строгость подписанного режима.
+- CI записывает политику в `release.json`, проверяет статус `NotSigned` обоих EXE и выводит предупреждение. Без явного флага отсутствие PFX по-прежнему останавливает Release.
+- Обновления Windows по-прежнему скачиваются только из точного официального GitHub Release и проверяют Ed25519-манифест, размер и SHA-256. Клиент пропускает Authenticode только если политика `allowUnsigned` встроена в его собственную сборку; подписанная сборка не примет unsigned или чужого издателя.
+- Windows может предупредить о неизвестном издателе через SmartScreen. При появлении PFX можно вернуть Authenticode с закреплением точного subject.
+
+[Release 0.25.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.1) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.1/Fugu-Deck-Setup-0.25.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.1/SHA256SUMS.txt)
+
 ## 0.25.0 / Space 0.25.0 / Keyguard 0.17.0 — 29 ноября 2026
 
 - В **Подключения** добавлен произвольный HTTPS webhook: владелец сохраняет endpoint и необязательный Bearer-токен, затем может отправить тестовое сообщение кнопкой.

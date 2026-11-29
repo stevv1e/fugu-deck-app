@@ -38,12 +38,13 @@ function verifyManifest(raw, requested, current, publicKey = UPDATE_PUBLIC_KEY, 
   return payload;
 }
 
-function configuredPublisher() {
+function configuredSignaturePolicy() {
   try {
     const config = JSON.parse(fs.readFileSync(path.join(__dirname, "release.json"), "utf8"));
-    return typeof config.windowsPublisher === "string" ? config.windowsPublisher.trim() : "";
+    const publisher = typeof config.windowsPublisher === "string" ? config.windowsPublisher.trim() : "";
+    return { publisher, allowUnsigned: !publisher && config.allowUnsigned === true };
   } catch (error) {
-    if (error.code === "ENOENT") return "";
+    if (error.code === "ENOENT") return { publisher: "", allowUnsigned: false };
     throw new Error("Параметры Authenticode-сборки повреждены");
   }
 }
@@ -85,7 +86,9 @@ function registerUpdates(ipcMain, app, options = {}) {
   const execFileImpl = options.execFileImpl || execFile;
   const tempDir = options.tempDir || (() => app.getPath("temp"));
   const publicKey = options.publicKey || UPDATE_PUBLIC_KEY;
-  const publisher = options.publisher === undefined ? configuredPublisher() : options.publisher;
+  const policy = configuredSignaturePolicy();
+  const publisher = options.publisher === undefined ? policy.publisher : options.publisher;
+  const allowUnsigned = options.allowUnsigned === undefined ? policy.allowUnsigned : options.allowUnsigned === true;
   const downloads = new Map();
   const parts = new Map();
 
@@ -156,7 +159,7 @@ function registerUpdates(ipcMain, app, options = {}) {
     if (!item || item.sender !== event.sender.id) throw new Error("Обновление не было скачано и проверено в этом окне");
     downloads.delete(id);
     try {
-      await verifyAuthenticode(item.path, publisher, execFileImpl);
+      if (publisher || !allowUnsigned) await verifyAuthenticode(item.path, publisher, execFileImpl);
     } catch (error) {
       await fs.promises.unlink(item.path).catch(() => {});
       throw error;

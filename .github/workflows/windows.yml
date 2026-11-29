@@ -35,6 +35,7 @@ jobs:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           DECK_WINDOWS_PUBLISHER: ${{ vars.DECK_WINDOWS_PUBLISHER }}
+          DECK_ALLOW_UNSIGNED_WINDOWS: ${{ vars.DECK_ALLOW_UNSIGNED_WINDOWS }}
           DECK_REQUIRE_AUTHENTICODE: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'release' }}
         run: |
           rm -rf dist release.json && cp -r ../../mobile/dist ./dist
@@ -54,19 +55,28 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           EXE=$(ls release/*.exe | head -1)
           mv "$EXE" "release/Fugu-Deck-Setup-${VERSION}.exe"
-      - name: Проверка Authenticode релиза
+      - name: Проверка подписи или явного unsigned-режима
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release'
         working-directory: desktop/windows
         shell: pwsh
         env:
           DECK_WINDOWS_PUBLISHER: ${{ vars.DECK_WINDOWS_PUBLISHER }}
+          DECK_ALLOW_UNSIGNED_WINDOWS: ${{ vars.DECK_ALLOW_UNSIGNED_WINDOWS }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $policy = Get-Content release.json -Raw | ConvertFrom-Json
           $files = @("release/Fugu-Deck-Setup-$version.exe", "release/win-unpacked/Fugu Deck.exe")
           foreach ($file in $files) {
             $signature = Get-AuthenticodeSignature -LiteralPath $file
-            if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -ne $env:DECK_WINDOWS_PUBLISHER) {
-              throw "Authenticode verification failed for $file: $($signature.Status)"
+            if ($policy.windowsPublisher) {
+              if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -ne $env:DECK_WINDOWS_PUBLISHER) {
+                throw "Authenticode verification failed for $file: $($signature.Status)"
+              }
+            } elseif ($env:DECK_ALLOW_UNSIGNED_WINDOWS -eq "true" -and $policy.allowUnsigned) {
+              if ($signature.Status -ne "NotSigned") { throw "Ожидался неподписанный EXE: $file" }
+              Write-Warning "$file публикуется без Authenticode; Ed25519 manifest и SHA-256 остаются обязательными"
+            } else {
+              throw "Unsigned release не разрешён: задайте DECK_ALLOW_UNSIGNED_WINDOWS=true или настройте PFX"
             }
           }
       - name: Подписанный update manifest

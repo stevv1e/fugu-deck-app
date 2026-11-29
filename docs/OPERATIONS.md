@@ -128,13 +128,21 @@ Offline проверяет разметку router и размер контек�
 
 Сборки запускаются для main и создания Release. Для релиза не нужно собирать APK/EXE на production-сервере.
 
-### Authenticode для Windows
+### Подпись Windows и явный unsigned-режим
 
-Опубликованный клиент до 0.18.1 не подписан Authenticode. В main добавлена поддержка сертификата издателя: electron-builder подписывает приложение и NSIS по SHA-256 с RFC 3161 timestamp, CI проверяет оба файла через `Get-AuthenticodeSignature`, а клиент перед update/rollback дополнительно требует статус `Valid` и точный subject издателя из подписанного релизом `release.json`. Секрет сертификата в этот файл и приложение не попадает.
+Текущий Release 0.25.1 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
 
-Поддерживается code-signing PFX с экспортируемым закрытым ключом. Настройка репозитория:
+- `configure-signing.js` записывает в `release.json` `windowsPublisher` и `allowUnsigned`; обычная main-сборка без флага получает `allowUnsigned=false`;
+- Release без PFX требует явный `DECK_ALLOW_UNSIGNED_WINDOWS=true`. CI проверяет оба EXE через `Get-AuthenticodeSignature` и требует `NotSigned`; в журнале есть предупреждение об отсутствии Authenticode;
+- updater всегда проверяет отдельный Ed25519-манифест, точный официальный Release URL, размер и SHA-256. Только встроенная в эту сборку политика `allowUnsigned=true` разрешает пропустить Authenticode;
+- при настроенном PFX electron-builder подписывает приложение и NSIS, CI требует `Valid` и точный subject, а updater не принимает unsigned/чужого издателя даже при общем allow-флаге;
+- signed-клиент не откатится и не обновится на unsigned EXE. После перехода на Authenticode возврат к unsigned потребует отдельного решения и новой политики.
 
-1. В Windows PowerShell получите точный subject и base64 PFX, не отправляя сам PFX в Git:
+Windows/SmartScreen может показывать предупреждение о неизвестном издателе. Прямые ссылки и checksums обязательны; не выдавайте unsigned EXE за доверенную Authenticode-подпись.
+
+Для будущего signed-режима нужен code-signing PFX с экспортируемым закрытым ключом:
+
+1. В PowerShell получите subject и base64 PFX:
 
    ```powershell
    $password = Read-Host "Пароль PFX" -AsSecureString
@@ -142,11 +150,10 @@ Offline проверяет разметку router и размер контек�
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\fugu-deck.pfx")) | Set-Clipboard
    ```
 
-2. В **Settings → Secrets and variables → Actions** создайте secret `WIN_CSC_LINK` с base64 PFX и secret `WIN_CSC_KEY_PASSWORD` с паролем. Если у PFX нет пароля, секрет можно оставить пустым/не создавать.
-3. Создайте variable `DECK_WINDOWS_PUBLISHER` с точным выводом `Subject`, например `CN=Example, O=Example, C=...`. Это публичная часть сертификата, а не секрет.
-4. Запустите release workflow. Release без `WIN_CSC_LINK` и publisher намеренно падает до сборки; проверочная сборка main без сертификата остаётся явно unsigned и не получает права устанавливать обновления.
+2. Создайте Actions secrets `WIN_CSC_LINK` и `WIN_CSC_KEY_PASSWORD`, variable `DECK_WINDOWS_PUBLISHER` с точным subject. PFX не помещайте в Git или `release.json`.
+3. Для запрета unsigned удалите `DECK_ALLOW_UNSIGNED_WINDOWS` или установите `false`. Release без PFX тогда снова остановится.
 
-При продлении сертификата сохраняйте subject либо выпустите клиент с новым закреплённым subject заранее. Первый подписанный релиз не сможет откатиться на старый unsigned EXE: такой откат отклоняется до запуска. EV-сертификат на закрытом HSM/USB без экспорта PFX требует отдельного signing workflow и не поддерживается этой конфигурацией.
+EV-сертификат на закрытом HSM/USB без экспорта PFX требует отдельного signing workflow.
 
 После публикации:
 

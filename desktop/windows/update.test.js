@@ -18,7 +18,7 @@ function manifest(version, data, changes = {}) {
   return JSON.stringify({ payload: payload.toString("base64"), signature: sign(null, payload, pair.privateKey).toString("base64") });
 }
 
-function fixture(data, changes = {}, remoteVersion = "1.0.0") {
+function fixture(data, changes = {}, remoteVersion = "1.0.0", signaturePolicy = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-update-test-"));
   const handlers = new Map();
   const listeners = new Map();
@@ -40,7 +40,7 @@ function fixture(data, changes = {}, remoteVersion = "1.0.0") {
     const subject = content.includes("other publisher") ? "CN=Other Publisher" : "CN=Fugu Deck Test";
     callback(null, JSON.stringify({ Status: status, Subject: subject, Thumbprint: "A".repeat(40) }), "");
   };
-  registerUpdates(ipcMain, app, { fetchImpl, spawnImpl, execFileImpl, publicKey, publisher: "CN=Fugu Deck Test" });
+  registerUpdates(ipcMain, app, { fetchImpl, spawnImpl, execFileImpl, publicKey, publisher: "CN=Fugu Deck Test", ...signaturePolicy });
   return { dir, handlers, event, progress, spawned, quit: () => quit };
 }
 
@@ -102,4 +102,27 @@ test("unsigned or foreign-publisher installer is deleted instead of executed", a
     assert.equal(f.quit(), false);
     fs.rmSync(f.dir, { recursive: true, force: true });
   }
+});
+
+test("explicit unsigned release installs after Ed25519 and SHA-256 verification", async () => {
+  const f = fixture(Buffer.from("unsigned installer"), {}, "1.0.0", { publisher: "", allowUnsigned: true });
+  const downloaded = await f.handlers.get("update:download")(f.event, "1.0.0");
+  assert.equal(downloaded.size, Buffer.from("unsigned installer").length);
+  assert.equal((await f.handlers.get("update:install")(f.event, downloaded.id)).installing, true);
+  assert.equal(f.spawned.length, 1);
+  fs.rmSync(f.dir, { recursive: true, force: true });
+});
+
+test("unsigned installer is rejected without explicit policy and signed policy stays strict", async () => {
+  const denied = fixture(Buffer.from("unsigned installer"), {}, "1.0.0", { publisher: "", allowUnsigned: false });
+  const deniedDownload = await denied.handlers.get("update:download")(denied.event, "1.0.0");
+  await assert.rejects(denied.handlers.get("update:install")(denied.event, deniedDownload.id), /не имеет параметров/);
+  assert.equal(denied.spawned.length, 0);
+  fs.rmSync(denied.dir, { recursive: true, force: true });
+
+  const signed = fixture(Buffer.from("other publisher installer"), {}, "1.0.0", { publisher: "CN=Fugu Deck Test", allowUnsigned: true });
+  const signedDownload = await signed.handlers.get("update:download")(signed.event, "1.0.0");
+  await assert.rejects(signed.handlers.get("update:install")(signed.event, signedDownload.id), /Издатель/);
+  assert.equal(signed.spawned.length, 0);
+  fs.rmSync(signed.dir, { recursive: true, force: true });
 });
