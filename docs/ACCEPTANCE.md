@@ -9,7 +9,9 @@
 | Область | Проверено | Результат |
 | --- | --- | --- |
 | Webhook core 0.25.0 | Backend 160 passed, включая direct/keyguard client, строгие лимиты, ручной API и audit; mobile 86 passed / 2 skipped с настоящим `kgcheck`, TypeScript/lint/web export; keyguard Go vet/race и HTTPS mock с фиксированным endpoint/Bearer | PASS локально |
-| Webhook release/rollout | GitHub validation, APK 0.25.0, подписанные Space/Keyguard images и развёртывание | PENDING |
+| Public validation 0.25.0 | [Validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289820975), [Windows main](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289820847), [Platform validate/secret-scan/release](https://github.com/stevv1e/fugu-deck-platform/actions/runs/46289849824) | PASS |
+| Webhook release/rollout | [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289912200), [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289846278); APK size 54287603, SHA-256 `18039350…4b92`, cert и Ed25519 manifest проверены, SHA256SUMS опубликован; Space digest `sha256:377a18d7…4dad` и Keyguard `sha256:26339cd0…fa60` прошли cosign, schema v33/tool проверены; GitOps Synced/Healthy, лендинг обновлён | PASS |
+| Windows Release 0.25.0 | Нативная main-сборка успешна; Release остановлен обязательным Authenticode до PFX, неподписанный EXE не публикуется | [BLOCKED — PFX](https://github.com/stevv1e/fugu-deck-app/actions/runs/46289912239) |
 | Backend | 160 passed в main 0.25.0 со schema v33, webhook, durable runs/media, KB, PDF/OCR, atomic sync и device terminal; `cd backend && python -m pytest -q` | PASS |
 | Local terminal core | 13 backend tests: настоящая DPoP-регистрация и подпись write в режиме `none`, long poll, чужое устройство, отмена, restart/no-replay; 5 cross-client proof/risk tests; 21 Electron test, включая ConPTY args, no-profile/no-AutoRun, env, cwd, output/stop | PASS |
 | Control Plane device binding | Go 1.26 tests: Space token содержит подписанный `did` активного устройства и сохраняет прежние claims | PASS |
