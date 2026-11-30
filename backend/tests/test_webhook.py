@@ -73,6 +73,26 @@ def test_public_url_validation():
         assert not public_url(url)
 
 
+def test_agent_tool_visibility_in_both_modes(monkeypatch):
+    from app.agent import Agent, Run
+
+    agent = Agent.__new__(Agent)
+    agent.settings = Settings()
+    monkeypatch.setattr("app.agent.webhook_tools.enabled", lambda settings: True)
+    for project_id in ("general", "talk"):
+        run = Run(id=f"run-{project_id}", conversation_id="c", model="google:gemini", project_id=project_id,
+                  agent={"id": "fugu", "tools": ["webhook"]}, git_status={})
+        assert "webhook_send" in {tool.name for tool in agent.tools_for(run)}
+        run.agent["tools"] = []
+        assert "webhook_send" not in {tool.name for tool in agent.tools_for(run)}
+
+    monkeypatch.setattr("app.agent.webhook_tools.enabled", lambda settings: False)
+    for project_id in ("general", "talk"):
+        run = Run(id=f"disabled-{project_id}", conversation_id="c", model="google:gemini", project_id=project_id,
+                  agent={"id": "fugu", "tools": ["webhook"]}, git_status={})
+        assert "webhook_send" not in {tool.name for tool in agent.tools_for(run)}
+
+
 @pytest.mark.asyncio
 async def test_validation_and_upstream_error(monkeypatch):
     monkeypatch.setattr("app.webhook.kgc.enabled", lambda: False)

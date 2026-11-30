@@ -90,6 +90,7 @@ python -m pytest -q
 - JSON-режим отправляет `{"text":"…"}`. Raw-режим отправляет JSON-строку текста без объекта, например `"Текст"`, с экранированием специальных символов и `Content-Type: application/json`.
 - Space вызывает только `POST /webhook/send` keyguard с `{"text":"…"}`. Keyguard получает URL/Bearer из OpenBao, использует существующий публичный egress transport с проверкой IP после DNS и не следует редиректам. В ответ Space получает только `ok/status`, без тела внешнего ответа.
 - `POST /api/webhook/send` — ручная проверка владельцем; вызов пишется в audit как `webhook_send`. Agent tool использует тот же `WebhookClient` и группу доступа `webhook`.
+- Модель получает `webhook_send` в режимах «Инжиниринг» и «Общение», только если агенту выдан доступ `webhook` и подключение доступно. В кластере это личное пространство с keyguard; в standalone требуется `WEBHOOK_URL`. Отсутствие схемы функции означает невыполненное условие, а не отсутствие обработчика.
 - Standalone задаёт `WEBHOOK_URL=https://домен/путь`, `WEBHOOK_BODY_FORMAT=json|raw` и необязательный `WEBHOOK_BEARER_TOKEN`. Это конфигурация администратора, а не аргументы модели. Не записывайте реальный URL с query-secret в публичную документацию или журналы.
 - Проверки находятся в `backend/tests/test_webhook.py` и `keyguard/webhook_test.go`: формат секрета, строгий JSON, фиксированный URL/Bearer, HTTPS mock, приватные/IP-адреса, ручной API и audit. Автотесты используют мок; 0.25.4 дополнительно проверен ручным запросом к endpoint пользователя: JSON string получил 200.
 
