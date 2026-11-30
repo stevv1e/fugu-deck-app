@@ -472,6 +472,11 @@ SCHEMA = [
     UPDATE agents SET tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal","webhook"]'
         WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","media","drive","terminal"]';
     """,
+    # v34: не сравниваем весь список: у старого Fugu могли отсутствовать более ранние добавленные группы
+    """
+    UPDATE agents SET tools=json_insert(tools, '$[#]', 'webhook')
+        WHERE id='fugu' AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value='webhook');
+    """,
 ]
 
 DEFAULT_PROJECT = "general"

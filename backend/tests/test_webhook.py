@@ -73,6 +73,29 @@ def test_public_url_validation():
         assert not public_url(url)
 
 
+@pytest.mark.asyncio
+async def test_default_agent_webhook_migration_preserves_other_access(tmp_path):
+    from app.db import Database
+
+    db = Database(str(tmp_path / "legacy.sqlite"))
+    await db.connect()
+    legacy = '["git","ssh","memory","files","skills","mcp","web"]'
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
+    await db._exec("UPDATE schema_version SET v=33")
+    await db.close()
+
+    await db.connect()
+    agent = await db.get_agent("fugu")
+    assert agent["tools"] == ["git", "ssh", "memory", "files", "skills", "mcp", "web", "webhook"]
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 34
+
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
+    await db.close()
+    await db.connect()
+    assert "webhook" not in (await db.get_agent("fugu"))["tools"], "владелец может отозвать доступ после миграции"
+    await db.close()
+
+
 def test_agent_tool_visibility_in_both_modes(monkeypatch):
     from app.agent import Agent, Run
 
