@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 29.11.2026, приложение/Space 0.25.4, Keyguard 0.17.2, Control Plane 0.16.0, Space Operator 0.14.0; Windows Release переведён на явный unsigned-режим без Authenticode, ручные сценарии нового релиза ещё не закрыты.
+Снимок: 30.11.2026, приложение 0.25.4, Space main-cc445c997748 (0.25.4 + исправления видимости webhook), Keyguard 0.17.2, Control Plane 0.16.0, Space Operator 0.14.0; Windows Release переведён на явный unsigned-режим без Authenticode, ручные сценарии нового релиза ещё не закрыты.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -8,6 +8,7 @@
 
 | Область | Проверено | Результат |
 | --- | --- | --- |
+| Webhook agent visibility main-cc445c997748 | Backend 163 passed: оба режима, запрет без доступа/подключения и миграция v34 без перезаписи явного отзыва; [validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46484341798) и [Space image](https://github.com/stevv1e/fugu-deck-app/actions/runs/46484341846) success, cosign проверен. В production: schema v34, сохранённый Fugu имеет `webhook`, `webhook_send=True` в general/talk; GitOps Synced/Healthy | PASS rollout; POST из чата PENDING |
 | JSON string webhook 0.25.4 | JSON string без объекта, корректное экранирование; targeted backend/Go и 23 Windows tests. С хоста raw text/plain получил 415, JSON string application/json — 200; [validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46297998443), [Windows](https://github.com/stevv1e/fugu-deck-app/actions/runs/46298062734), [Android](https://github.com/stevv1e/fugu-deck-app/actions/runs/46298062599), Space/Keyguard cosign, manifests, SHA256SUMS и GitOps проверены | PASS |
 | Raw webhook 0.25.3 | Backend 161 passed, mobile 86 passed / 2 skipped, Windows 23, Go vet/race, lint/typecheck/web export; JSON и raw UTF-8 с application/json, подпись body_format и совместимость старых подключений; [validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46295545902), [Windows](https://github.com/stevv1e/fugu-deck-app/actions/runs/46295583095), [Android](https://github.com/stevv1e/fugu-deck-app/actions/runs/46295582958), [Space](https://github.com/stevv1e/fugu-deck-app/actions/runs/46295547419), Keyguard 0.17.1 cosign и GitOps проверены; SHA256SUMS опубликован | PASS release/rollout; live PENDING |
 | Windows unsigned 0.25.2 | 23 Electron tests: явный allow-флаг, Ed25519/SHA-256, отказ unsigned без политики, строгий signed-режим и чужой publisher; [validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/46292604379), [Windows Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46292647146) и [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/46292647111) успешны; EXE size 88278128, SHA-256 `d17af3d9…fa78`, APK size 54287603, SHA-256 `2f869c23…f8d1`; manifests/checksums проверены, Windows latest обновлён | PASS release; реальная установка PENDING |
