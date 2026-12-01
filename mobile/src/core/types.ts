@@ -87,6 +87,7 @@ export type StoredMessage = {
 
 export type ConversationFull = Conversation & {
   messages: StoredMessage[];
+  has_more?: boolean;
   active_run: string | null;
   active_run_started_at?: number | null;
   my_role?: string;

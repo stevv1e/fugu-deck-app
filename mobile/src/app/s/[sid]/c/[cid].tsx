@@ -6,17 +6,18 @@
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import type { AppConfig, ApprovalRequest, DeckApi } from "@/core/api";
 import { attachProblem, isImage, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, PREVIEW_MAX, rememberPreviewUri, sizeText, type PickedFile, type Uploaded } from "@/core/attachments";
+import { CHAT_PAGE_SIZE, STREAM_FLUSH_MS, isChatAtEnd } from "@/core/chatScroll";
 import { argsHash } from "@/core/crypto";
 import { approvalActionTitle, APPROVAL_MODES } from "@/core/agentPolicies";
 import { fallbackChain, nameOfModel, resolveScenario, type ModelPreferences } from "@/core/models";
-import { applyEvent, fromStored, type Item } from "@/core/timeline";
-import type { ConversationFull, RunEvent } from "@/core/types";
+import { applyEvents, fromStored, prependStored, type Item } from "@/core/timeline";
+import type { ConversationFull, RunEvent, StoredMessage } from "@/core/types";
 import { desktopAvailable, desktopDropFiles } from "@/platform/desktop";
 import { readAll, readChunk } from "@/platform/files";
 import { pickFiles, pickPhotos, takePhoto } from "@/platform/pick";
@@ -72,9 +73,9 @@ function subtitle(name: string, a: any): string {
 }
 
 /** Текст ответа: блоки кода моноширинно, остальное как есть. */
-function RichText({ text, color }: { text: string; color: string }) {
+const RichText = memo(function RichText({ text, color }: { text: string; color: string }) {
   const { p } = useTheme();
-  const parts = text.split(/```[^\n]*\n?/);
+  const parts = useMemo(() => text.split(/```[^\n]*\n?/), [text]);
   return (
     <View style={{ gap: 8 }}>
       {parts.map((part, i) =>
@@ -92,7 +93,7 @@ function RichText({ text, color }: { text: string; color: string }) {
       )}
     </View>
   );
-}
+});
 
 const ACCESS: Record<string, string> = { git: "репозитории", ssh: "серверы", memory: "база знаний", files: "вложения", skills: "навыки", mcp: "MCP-серверы", web: "сайты" };
 
@@ -236,10 +237,11 @@ function ApprovalCard({ t, onDecide }: { t: Tool; onDecide(req: ApprovalRequest,
   );
 }
 
-function ToolCard({ t, api }: { t: Tool; api: DeckApi | null }) {
+const ToolCard = memo(function ToolCard({ t, api }: { t: Tool; api: DeckApi | null }) {
   const { p } = useTheme();
   const [open, setOpen] = useState(false);
   const color = { pending: p.warn, running: p.accent, ok: p.ok, error: p.accent2, denied: p.dim }[t.status];
+  const summary = useMemo(() => subtitle(t.name, t.args), [t.name, t.args]);
   return (
     <Pressable onPress={() => setOpen(!open)} style={{ borderLeftWidth: 2, borderLeftColor: color, backgroundColor: p.panel, padding: 10, gap: 6, borderRadius: p.radius }}>
       <Row style={{ justifyContent: "space-between" }}>
@@ -248,9 +250,9 @@ function ToolCard({ t, api }: { t: Tool; api: DeckApi | null }) {
         </Txt>
         <Chip text={STATUS[t.status]} color={color} />
       </Row>
-      {subtitle(t.name, t.args) ? (
+      {summary ? (
         <Txt kind="small" numberOfLines={open ? undefined : 1}>
-          {subtitle(t.name, t.args)}
+          {summary}
         </Txt>
       ) : null}
       {t.error ? <Txt kind="small" color={p.accent2}>{t.error}</Txt> : null}
@@ -263,7 +265,7 @@ function ToolCard({ t, api }: { t: Tool; api: DeckApi | null }) {
       ) : null}
     </Pressable>
   );
-}
+});
 
 /** Удержание сообщения — текст в буфер обмена. */
 function copyText(text: string, onCopied: () => void) {
@@ -274,7 +276,7 @@ function copyText(text: string, onCopied: () => void) {
   }, () => {});
 }
 
-function Bubble({ item, api, onCopied, onRetry, onCancelMedia }: {
+const Bubble = memo(function Bubble({ item, api, onCopied, onRetry, onCancelMedia }: {
   item: Item; api: DeckApi | null; onCopied: () => void; onRetry?: () => void; onCancelMedia?: (jid: string) => void;
 }) {
   const { p } = useTheme();
@@ -313,7 +315,7 @@ function Bubble({ item, api, onCopied, onRetry, onCancelMedia }: {
     );
   }
   return null;
-}
+});
 
 export default function Chat() {
   const { p } = useTheme();
@@ -356,30 +358,89 @@ export default function Chat() {
   const [attachMenu, setAttachMenu] = useState(false);
   const stream = useRef<{ close(): void } | null>(null);
   const list = useRef<FlatList<Item>>(null);
-  // Прокручиваем вниз за новым содержимым, только если человек и так внизу: иначе при чтении истории
-  // каждое изменение высоты (поток ответа, опрос, догрузка картинки) сбрасывало бы его в конец.
+  const loadedMessages = useRef<StoredMessage[]>([]);
+  const [historyBefore, setHistoryBefore] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderLoading = useRef(false);
+  const eventBuffer = useRef<RunEvent[]>([]);
+  const eventTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endFrame = useRef<number | null>(null);
+  const autoScroll = useRef(false);
+  const historyGesture = useRef(false);
+  // Перевёрнутый список хранит последние сообщения на нулевом offset. Догрузка старых записей
+  // происходит в противоположном конце и не меняет координаты уже видимых строк.
   const atEnd = useRef(true);
   const [showDown, setShowDown] = useState(false);
-  const toEnd = (animated: boolean) => {
+  const scrollToBottom = useCallback((animated: boolean) => {
+    list.current?.scrollToOffset({ offset: 0, animated });
+  }, []);
+  const toEnd = useCallback((animated: boolean) => {
     atEnd.current = true;
+    autoScroll.current = true;
     setShowDown(false);
-    list.current?.scrollToEnd({ animated });
-  };
+    scrollToBottom(animated);
+  }, [scrollToBottom]);
+  const stopEndFollow = useCallback(() => {
+    autoScroll.current = false;
+    atEnd.current = false;
+    if (endFrame.current !== null) cancelAnimationFrame(endFrame.current);
+    endFrame.current = null;
+  }, []);
+  const beginUserScroll = useCallback(() => {
+    historyGesture.current = true;
+    stopEndFollow();
+  }, [stopEndFollow]);
+  const onChatWheel = useCallback((e: { deltaY?: number }) => {
+    historyGesture.current = (e.deltaY || 0) < 0;
+    stopEndFollow();
+  }, [stopEndFollow]);
+  const scrollToEndSoon = useCallback(() => {
+    autoScroll.current = true;
+    if (endFrame.current !== null) return;
+    endFrame.current = requestAnimationFrame(() => {
+      endFrame.current = null;
+      if (atEnd.current && autoScroll.current) scrollToBottom(false);
+    });
+  }, [scrollToBottom]);
+  const clearEventQueue = useCallback(() => {
+    if (eventTimer.current !== null) clearTimeout(eventTimer.current);
+    eventTimer.current = null;
+    eventBuffer.current = [];
+  }, []);
+  const flushEvents = useCallback(() => {
+    if (eventTimer.current !== null) clearTimeout(eventTimer.current);
+    eventTimer.current = null;
+    const queued = eventBuffer.current.splice(0);
+    if (queued.length) setItems((prev) => applyEvents(prev, queued));
+  }, []);
+  const queueEvent = useCallback((e: RunEvent) => {
+    eventBuffer.current.push(e);
+    if (eventTimer.current === null) eventTimer.current = setTimeout(flushEvents, STREAM_FLUSH_MS);
+  }, [flushEvents]);
+  const replaceHistory = useCallback((c: ConversationFull, messages = c.messages) => {
+    loadedMessages.current = messages;
+    setItems(fromStored(messages, meId));
+    setHistoryBefore(messages.length ? Number(messages[0].id) : null);
+    setHasMore(!!c.has_more);
+  }, [meId]);
 
   const follow = useCallback(
     (rid: string) => {
       if (!api) return;
       stream.current?.close();
+      clearEventQueue();
       setRunId(rid);
       stream.current = api.followRun(
         rid,
         (e: RunEvent) => {
           if (e.type === "approval_request") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-          setItems((prev) => applyEvent(prev, e));
+          queueEvent(e);
         },
         {
           onState: (s) => setLink(s === "retry" ? "переподключение…" : ""),
           onEnd: (err) => {
+            flushEvents();
             stream.current = null;
             setRunId(null);
             setLink("");
@@ -388,8 +449,9 @@ export default function Chat() {
             // после завершения берём историю с сервера — она каноническая
             api.conversation(cid).then(
               (c) => {
+                if (stream.current) return;
                 setConv(c);
-                setItems(fromStored(c.messages, meId));
+                replaceHistory(c);
               },
               () => {},
             );
@@ -397,32 +459,87 @@ export default function Chat() {
         },
       );
     },
-    [api, cid, meId],
+    [api, cid, clearEventQueue, flushEvents, queueEvent, replaceHistory],
   );
 
   useEffect(() => {
     if (!api) return;
     let alive = true;
-    api.conversation(cid).then(
+    atEnd.current = true;
+    autoScroll.current = false;
+    api.conversation(cid, { limit: CHAT_PAGE_SIZE }).then(
       (c) => {
         if (!alive) return;
         setConv(c);
         const started = c.active_run_started_at;
         if (c.active_run && started) {
           // идёт запуск: история до его начала + события запуска с первого
-          setItems(fromStored(c.messages.filter((m) => m.created_at <= started), meId));
+          replaceHistory(c, c.messages.filter((m) => m.created_at <= started));
           follow(c.active_run);
         } else {
-          setItems(fromStored(c.messages, meId));
+          replaceHistory(c);
         }
       },
       (e) => alive && setError(errText(e)),
     );
     return () => {
       alive = false;
+      autoScroll.current = false;
       stream.current?.close();
+      clearEventQueue();
+      if (endFrame.current !== null) cancelAnimationFrame(endFrame.current);
+      endFrame.current = null;
     };
-  }, [api, cid, meId, follow]);
+  }, [api, cid, follow, replaceHistory, clearEventQueue]);
+
+  const loadOlder = useCallback(async (automatic = false) => {
+    if (!api || !hasMore || !historyBefore || olderLoading.current || stream.current || (automatic && (atEnd.current || !historyGesture.current))) return;
+    if (automatic) historyGesture.current = false;
+    olderLoading.current = true;
+    setLoadingOlder(true);
+    setError(null);
+    try {
+      const c = await api.conversation(cid, { before: historyBefore, limit: CHAT_PAGE_SIZE });
+      if (!c.messages.length) {
+        setHasMore(false);
+        return;
+      }
+      const combined = prependStored(loadedMessages.current, c.messages);
+      if (combined.length === loadedMessages.current.length) {
+        setHasMore(false);
+        return;
+      }
+      loadedMessages.current = combined;
+      setHistoryBefore(Number(combined[0].id));
+      setHasMore(!!c.has_more);
+      if (stream.current) return;
+      autoScroll.current = false;
+      atEnd.current = false;
+      setItems(fromStored(combined, meId));
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      olderLoading.current = false;
+      setLoadingOlder(false);
+    }
+  }, [api, cid, hasMore, historyBefore, meId]);
+
+  const onChatScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const end = isChatAtEnd(contentOffset.y);
+    if (autoScroll.current) {
+      if (!end) scrollToEndSoon();
+      atEnd.current = true;
+    } else {
+      atEnd.current = end;
+    }
+    setShowDown((v) => (v === !atEnd.current ? v : !atEnd.current));
+    const nearOlder = contentSize.height - contentOffset.y - layoutMeasurement.height <= 80;
+    if (!atEnd.current && nearOlder) void loadOlder(true);
+  }, [loadOlder, scrollToEndSoon]);
+  const onChatContentSize = useCallback(() => {
+    if (atEnd.current) scrollToEndSoon();
+  }, [scrollToEndSoon]);
 
   // Вложение: выбрать или перетащить → сразу загрузить → приложить к следующему сообщению.
   const uploadAbort = useRef<AbortController | null>(null);
@@ -590,11 +707,11 @@ export default function Chat() {
     api?.conversation(cid).then(
       (c) => {
         setConv(c);
-        if (!stream.current) setItems(fromStored(c.messages, meId));
+        if (!stream.current) replaceHistory(c);
       },
       () => {},
     );
-  }, [api, cid, meId]);
+  }, [api, cid, replaceHistory]);
 
   // «Повторить» у пометки о прерванном задании: агент продолжает ту же переписку.
   const retryRun = useCallback(async () => {
@@ -628,9 +745,31 @@ export default function Chat() {
     copiedTimer.current = setTimeout(() => setCopied(false), 1500);
   }, []);
 
-  const pending = items.filter((i): i is Tool => i.kind === "tool" && i.status === "pending" && !!i.approval);
-  const scenarioModels = catalog ? resolveScenario(modelPrefs || { favorites: [], recent: [], roles: { code: "", review: "", summary: "" }, fallbacks: [] }, conv?.model || catalog.default_model, catalog.models, catalog.llm_ready) : null;
+  const pending = useMemo(() => items.filter((i): i is Tool => i.kind === "tool" && i.status === "pending" && !!i.approval), [items]);
+  const scenarioModels = useMemo(() => catalog ? resolveScenario(modelPrefs || { favorites: [], recent: [], roles: { code: "", review: "", summary: "" }, fallbacks: [] }, conv?.model || catalog.default_model, catalog.models, catalog.llm_ready) : null, [catalog, modelPrefs, conv?.model]);
   const canWrite = conv?.my_role !== "viewer";
+  const lastItemKey = items.length ? items[items.length - 1].key : "";
+  const timelineItems = useMemo(() => items.slice().reverse(), [items]);
+  const timelineStyle = useMemo(() => ({ padding: desktop ? 24 : 14, gap: 12, paddingBottom: 20, width: "100%" as const, maxWidth: desktop ? 960 : undefined, alignSelf: "center" as const }), [desktop]);
+  const renderTimelineItem = useCallback(({ item }: { item: Item }) =>
+    item.kind === "tool" ? item.status === "pending" && item.approval ? <ApprovalCard t={item} onDecide={decide} /> : <ToolCard t={item} api={api} /> : <Bubble item={item} api={api} onCopied={flashCopied}
+      onCancelMedia={canWrite ? cancelMedia : undefined}
+      onRetry={!runId && canWrite && item.kind === "notice" && item.retry && lastItemKey === item.key ? retryRun : undefined} />,
+  [api, decide, flashCopied, canWrite, cancelMedia, runId, lastItemKey, retryRun]);
+  const listFooter = useMemo(() => (
+    <View style={{ gap: 12 }}>
+      {hasMore ? <Row style={{ justifyContent: "center" }}><Btn small kind="ghost" title="Предыдущие сообщения" busy={loadingOlder} onPress={() => { void loadOlder(); }} /></Row> : null}
+      {apiError || error ? <Notice text={(apiError || error)!} /> : null}
+      {conv?.team && api ? (
+        <TeamModel sid={sid} cid={cid} api={api} state={conv as TeamChatState} model={conv.model} meId={meId} canWrite={canWrite} onChanged={refresh} />
+      ) : null}
+    </View>
+  ), [hasMore, loadingOlder, loadOlder, apiError, error, conv, api, sid, cid, meId, canWrite, refresh]);
+  const listHeader = useMemo(() => runId ? (
+    <Row style={{ justifyContent: "center" }}>
+      <Txt kind="small" color={p.ok}>{link || (pending.length ? "ждёт вашего решения" : "агент работает…")}</Txt>
+    </Row>
+  ) : null, [runId, link, pending.length, p.ok]);
   const dropProps = desktopAvailable() && canWrite ? {
     onDragEnter: (e: any) => { e.preventDefault(); setDragging(true); },
     onDragOver: (e: any) => { e.preventDefault(); },
@@ -714,45 +853,28 @@ export default function Chat() {
         <View style={{ flex: 1 }}>
         <FlatList
           ref={list}
-          data={items}
+          style={{ flex: 1, minHeight: 0 }}
+          inverted
+          data={timelineItems}
           keyExtractor={(i) => i.key}
-          contentContainerStyle={{ padding: desktop ? 24 : 14, gap: 12, paddingBottom: 20, width: "100%", maxWidth: desktop ? 960 : undefined, alignSelf: "center" }}
-          // Пока агент пишет, размер списка растёт десятки раз в секунду. Прокрутка с анимацией на каждый прирост
-          // наслаивается сама на себя и дёргает список вверх-вниз — поэтому держим низ мгновенно (animated: false).
-          onContentSizeChange={() => { if (atEnd.current) list.current?.scrollToEnd({ animated: false }); }}
-          onLayout={() => { if (atEnd.current) list.current?.scrollToEnd({ animated: false }); }}
-          scrollEventThrottle={16}
-          onScroll={(e) => {
-            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-            const end = contentSize.height - contentOffset.y - layoutMeasurement.height < 120;
-            atEnd.current = end;
-            setShowDown((v) => (v === !end ? v : !end));
-          }}
-          renderItem={({ item }) =>
-            item.kind === "tool" ? item.status === "pending" && item.approval ? <ApprovalCard t={item} onDecide={decide} /> : <ToolCard t={item} api={api} /> : <Bubble item={item} api={api} onCopied={flashCopied}
-              onCancelMedia={canWrite ? cancelMedia : undefined}
-              onRetry={!runId && canWrite && item.kind === "notice" && item.retry && items[items.length - 1]?.key === item.key ? retryRun : undefined} />
-          }
-          ListHeaderComponent={
-            <View style={{ gap: 12 }}>
-              {apiError || error ? <Notice text={(apiError || error)!} /> : null}
-              {conv?.team && api ? (
-                <TeamModel sid={sid} cid={cid} api={api} state={conv as TeamChatState} model={conv.model} meId={meId} canWrite={canWrite} onChanged={refresh} />
-              ) : null}
-            </View>
-          }
-          ListFooterComponent={
-            runId ? (
-              <Row style={{ justifyContent: "center" }}>
-                <Txt kind="small" color={p.ok}>
-                  {link || (pending.length ? "ждёт вашего решения" : "агент работает…")}
-                </Txt>
-              </Row>
-            ) : null
-          }
+          contentContainerStyle={timelineStyle}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={50}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS !== "web"}
+          onContentSizeChange={onChatContentSize}
+          onLayout={() => { if (atEnd.current) scrollToEndSoon(); }}
+          scrollEventThrottle={32}
+          onScroll={onChatScroll}
+          onScrollBeginDrag={beginUserScroll}
+          {...{ onWheel: onChatWheel }}
+          renderItem={renderTimelineItem}
+          ListHeaderComponent={listHeader}
+          ListFooterComponent={listFooter}
         />
         {showDown ? (
-          <Pressable onPress={() => toEnd(true)} accessibilityLabel="К последним сообщениям"
+          <Pressable onPress={() => toEnd(false)} accessibilityLabel="К последним сообщениям"
             style={{ position: "absolute", right: 14, bottom: 14, width: 40, height: 40, borderRadius: 20, alignItems: "center",
               justifyContent: "center", backgroundColor: p.panel2, borderWidth: 1, borderColor: p.line2 }}>
             <Text style={{ color: p.accent, fontSize: 20, lineHeight: 22 }}>↓</Text>

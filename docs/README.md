@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.25.4**: Android/Windows с локальным терминалом и HTTPS webhook с JSON object/string, Space 0.25.4, Control Plane **0.16.0**, Keyguard **0.17.2** и Space Operator **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen.
+Актуально для **0.25.5**: Android/Windows с оптимизированной прокруткой длинных чатов, локальным терминалом и HTTPS webhook с JSON object/string, Space 0.25.5 с постраничной историей, Control Plane **0.16.0**, Keyguard **0.17.2** и Space Operator **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen.
 
 ## Документы
 

@@ -740,3 +740,26 @@ async def test_plan_includes_check(client, monkeypatch):
     run = Run(id="rp", conversation_id="c", model="sakana:x", project_id="general", user={"id": "u1"}, llm_key="k")
     out = await ag.plan(run, "сайт")
     assert out["subtasks"][0]["check"] == "curl :80 → 200"  # план несёт проверку для тестера
+
+
+async def test_conversation_history_pages(client):
+    login(client)
+    cid = client.post("/api/projects/general/conversations", json={}).json()["id"]
+    for n in range(95):
+        await main.db().add_message(cid, "user", f"message-{n}")
+
+    complete = client.get(f"/api/conversations/{cid}").json()
+    assert len(complete["messages"]) == 95 and complete["has_more"] is False
+    latest = client.get(f"/api/conversations/{cid}?limit=40").json()
+    assert [m["content"] for m in latest["messages"]] == [f"message-{n}" for n in range(55, 95)]
+    assert latest["has_more"] is True
+    before = latest["messages"][0]["id"]
+    middle = client.get(f"/api/conversations/{cid}?before={before}&limit=40").json()
+    assert [m["content"] for m in middle["messages"]] == [f"message-{n}" for n in range(15, 55)]
+    assert middle["has_more"] is True
+    earliest = client.get(f"/api/conversations/{cid}?before={middle['messages'][0]['id']}&limit=40").json()
+    assert [m["content"] for m in earliest["messages"]] == [f"message-{n}" for n in range(15)]
+    assert earliest["has_more"] is False
+    assert client.get(f"/api/conversations/{cid}?limit=0").status_code == 422
+    assert client.get(f"/api/conversations/{cid}?limit=201").status_code == 422
+    assert client.get(f"/api/conversations/{cid}?before=0").status_code == 422

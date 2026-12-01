@@ -111,7 +111,13 @@ export class DeckApi {
   saveAgent = (id: string, a: Partial<Omit<SpaceAgent, "id">>) => this.s.request<SpaceAgent>("PUT", `/api/agents/${enc(id)}`, a);
   deleteAgent = (id: string) => this.s.request("DELETE", `/api/agents/${enc(id)}`);
   setConversationAgent = (cid: string, agentId: string) => this.s.request<Conversation>("PATCH", `/api/conversations/${enc(cid)}`, { agent_id: agentId });
-  conversation = (cid: string) => this.s.request<ConversationFull>("GET", `/api/conversations/${enc(cid)}`);
+  conversation = (cid: string, page?: { before?: number; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (page?.before !== undefined) query.set("before", String(page.before));
+    if (page?.limit !== undefined) query.set("limit", String(page.limit));
+    const suffix = query.size ? `?${query}` : "";
+    return this.s.request<ConversationFull>("GET", `/api/conversations/${enc(cid)}${suffix}`);
+  };
   // ---- база знаний: заметки проекта со связями (агент: /api/projects/<id>/kb, /api/memory) ----
   kb = (pid: string) => this.s.request<KbGraph>("GET", `/api/projects/${enc(pid)}/kb`);
   addNote = (pid: string, n: NoteInput) => this.s.request<{ id: number }>("POST", `/api/projects/${enc(pid)}/memory`, n);

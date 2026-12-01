@@ -204,3 +204,51 @@ test("webhook: endpoint и bearer-токен упаковываются для H
     assert.throws(() => buildWebhookSecret(url, ""), /Webhook/);
   }
 });
+
+
+test("лента: ключи сохранённых сообщений стабильны между запросами и страницами", () => {
+  const { fromStored, prependStored } = require("../src/core/timeline");
+  const messages = [
+    { id: 10, role: "user", content: "Запрос", created_at: 1 },
+    { id: 11, role: "assistant", content: "Ответ", created_at: 2,
+      tool_calls: [{ id: "call-1", name: "read_file", args: { path: "a.ts" } }] },
+    { id: 12, role: "tool", content: '{"ok":true}', tool_call_id: "call-1", ok: true, created_at: 3 },
+    { id: 13, role: "note", content: "Готово", created_at: 4 },
+  ];
+  const first = fromStored(messages);
+  assert.deepEqual(fromStored(messages).map((i: Item) => i.key), first.map((i: Item) => i.key));
+  assert.deepEqual(first.map((i: Item) => i.key), ["m:10:user", "m:11:assistant", "t:11:call-1", "m:13:note"]);
+  const older = [{ id: 9, role: "user", content: "Раньше", created_at: 0 }];
+  assert.deepEqual(prependStored(messages, older).map((m: any) => m.id), [9, 10, 11, 12, 13]);
+  assert.deepEqual(prependStored(messages, [...older, messages[0]]).map((m: any) => m.id), [9, 10, 11, 12, 13]);
+});
+
+test("лента: пакет событий эквивалентен последовательному применению", () => {
+  const { applyEvents } = require("../src/core/timeline");
+  const events: import("../src/core/types").RunEvent[] = Array.from({ length: 100 }, (_, seq) => ({ seq, type: "text" as const, delta: `${seq} ` }));
+  events.push({ seq: 100, type: "message_saved" as const, has_tools: false });
+  const start: Item[] = [{ kind: "assistant", key: "stream", content: "", streaming: true }];
+  const separate = events.reduce(applyEvent, start);
+  const batched = applyEvents(start, events);
+  assert.deepEqual(batched, separate);
+  assert.equal(batched.length, 1);
+  assert.equal(batched[0].kind, "assistant");
+  assert.equal((batched[0] as any).streaming, false);
+});
+
+test("прокрутка: последние сообщения перевёрнутого списка находятся на нулевом offset", () => {
+  const { isChatAtEnd } = require("../src/core/chatScroll");
+  assert.equal(isChatAtEnd(120), false);
+  assert.equal(isChatAtEnd(119), true);
+  assert.equal(isChatAtEnd(0), true);
+});
+
+
+test("API истории: страница кодируется в query, старый вызов остаётся без параметров", async () => {
+  const { DeckApi } = require("../src/core/api");
+  const calls: string[] = [];
+  const api = new DeckApi({ request: async (method: string, path: string) => { calls.push(`${method} ${path}`); return {}; } });
+  await api.conversation("chat/1", { before: 42, limit: 80 });
+  await api.conversation("chat/1");
+  assert.deepEqual(calls, ["GET /api/conversations/chat%2F1?before=42&limit=80", "GET /api/conversations/chat%2F1"]);
+});

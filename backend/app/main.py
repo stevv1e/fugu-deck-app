@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
@@ -1454,13 +1454,14 @@ async def delete_conv(cid: str, u: dict = Me):
 
 
 @app.get("/api/conversations/{cid}")
-async def get_conv(cid: str, u: dict = Me):
+async def get_conv(cid: str, before: int | None = Query(default=None, ge=1),
+                   limit: int | None = Query(default=None, ge=1, le=200), u: dict = Me):
     c = await conv_access(u, cid)
     c["my_role"] = await db().project_role(u, c["project_id"])
     ag = await db().get_agent(c.get("agent_id") or DEFAULT_AGENT)
     c["agent"] = {"id": ag["id"], "name": ag["name"]} if ag else None
     c.update(await chat_model_state(c, u))
-    msgs = await db().get_messages(cid)
+    msgs = await db().get_messages(cid, before=before, limit=limit)
     items = []
     for m in msgs:
         it = {"id": m["id"], "role": m["role"], "content": m["content"], "created_at": m["created_at"]}
@@ -1490,6 +1491,7 @@ async def get_conv(cid: str, u: dict = Me):
     c["active_run"] = run.id if running else None
     c["active_run_started_at"] = run.started_at if running else None
     c["messages"] = items
+    c["has_more"] = bool(limit is not None and items and await db().has_messages_before(cid, items[0]["id"]))
     return c
 
 

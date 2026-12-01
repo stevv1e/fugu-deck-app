@@ -864,12 +864,25 @@ class Database:
         """Была ли в чате переписка (служебные отметки о выборе модели не в счёт)."""
         return bool(await self._one("SELECT 1 FROM messages WHERE conversation_id=? AND role!='note' LIMIT 1", (cid,)))
 
-    async def get_messages(self, cid: str) -> list[dict]:
-        rows = await self._all("SELECT * FROM messages WHERE conversation_id=? ORDER BY id", (cid,))
+    async def get_messages(self, cid: str, before: int | None = None, limit: int | None = None) -> list[dict]:
+        where = "conversation_id=?"
+        params: list[Any] = [cid]
+        if before is not None:
+            where += " AND id<?"
+            params.append(before)
+        if limit is None:
+            rows = await self._all(f"SELECT * FROM messages WHERE {where} ORDER BY id", tuple(params))
+        else:
+            params.append(limit)
+            rows = await self._all(f"SELECT * FROM messages WHERE {where} ORDER BY id DESC LIMIT ?", tuple(params))
+            rows.reverse()
         for r in rows:
             r["tool_calls"] = json.loads(r["tool_calls"]) if r["tool_calls"] else None
             r["meta"] = json.loads(r["meta"]) if r["meta"] else None
         return rows
+
+    async def has_messages_before(self, cid: str, before: int) -> bool:
+        return bool(await self._one("SELECT 1 FROM messages WHERE conversation_id=? AND id<? LIMIT 1", (cid, before)))
 
     # --- agents ---
     @staticmethod

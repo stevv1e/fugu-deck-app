@@ -26,28 +26,28 @@ export type Item =
 let n = 0;
 const k = () => `i${++n}`;
 
-/** Лента из сохранённых сообщений чата. */
+/** Лента из сохранённых сообщений чата. Ключи привязаны к записям БД, чтобы повторная загрузка не перемонтировала строки. */
 export function fromStored(messages: StoredMessage[], meId?: string): Item[] {
   const items: Item[] = [];
   const byCall = new Map<string, Extract<Item, { kind: "tool" }>>();
   for (const m of messages) {
     if (m.role === "user") {
       items.push({
-        kind: "user", key: k(), content: m.content || "", attachments: m.meta?.attachments,
+        kind: "user", key: `m:${m.id}:user`, content: m.content || "", attachments: m.meta?.attachments,
         author: m.meta?.author, mine: !m.meta?.author_id || m.meta.author_id === meId,
       });
     } else if (m.role === "assistant") {
-      if (m.content) items.push({ kind: "assistant", key: k(), content: m.content, model: m.meta?.model });
+      if (m.content) items.push({ kind: "assistant", key: `m:${m.id}:assistant`, content: m.content, model: m.meta?.model });
       for (const tc of m.tool_calls || []) {
         const t: Extract<Item, { kind: "tool" }> = {
-          kind: "tool", key: k(), callId: tc.id, name: tc.name, args: tc.args, status: "error",
+          kind: "tool", key: `t:${m.id}:${tc.id}`, callId: tc.id, name: tc.name, args: tc.args, status: "error",
           error: "не выполнено",
         };
         byCall.set(tc.id, t);
         items.push(t);
       }
     } else if (m.role === "note") {
-      items.push({ kind: "notice", key: k(), level: m.meta?.interrupted ? "error" : "info", text: m.content || "", retry: !!m.meta?.interrupted });
+      items.push({ kind: "notice", key: `m:${m.id}:note`, level: m.meta?.interrupted ? "error" : "info", text: m.content || "", retry: !!m.meta?.interrupted });
     } else if (m.role === "tool" && m.tool_call_id) {
       const t = byCall.get(m.tool_call_id);
       if (!t) continue;
@@ -67,6 +67,15 @@ export function fromStored(messages: StoredMessage[], meId?: string): Item[] {
     }
   }
   return items;
+}
+
+export function prependStored(current: StoredMessage[], older: StoredMessage[]): StoredMessage[] {
+  const known = new Set(current.map((m) => String(m.id)));
+  return [...older.filter((m) => !known.has(String(m.id))), ...current];
+}
+
+export function applyEvents(items: Item[], events: RunEvent[]): Item[] {
+  return events.reduce(applyEvent, items);
 }
 
 /** Применить событие запуска к ленте. Возвращает новый массив (иммутабельно). */
