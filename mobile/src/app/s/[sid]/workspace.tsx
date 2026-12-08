@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 
 import { useApi, useLoad } from "@/state/hooks";
@@ -22,9 +22,9 @@ const TABS: TabItem<Tab>[] = [
 ];
 
 export default function Workspace() {
-  const { sid } = useLocalSearchParams<{ sid: string }>();
+  const { sid, tab: requestedTab } = useLocalSearchParams<{ sid: string; tab?: string }>();
   const { api, error: apiError } = useApi(sid);
-  const [tab, setTab] = useState<Tab>("files");
+  const tab = TABS.some((item) => item.id === requestedTab) ? requestedTab as Tab : "files";
   const [pid, setPid] = useState("");
   const [cid, setCid] = useState("");
   const projects = useLoad(useCallback(() => api?.projects() ?? null, [api]));
@@ -42,7 +42,7 @@ export default function Workspace() {
       onChange={(id) => { setPid(id); setCid(""); }}
       label="Проекты Workspace"
     /> : null}
-    <Tabs<Tab> items={TABS} value={tab} onChange={setTab} label="Разделы Workspace" />
+    <Tabs<Tab> items={TABS} value={tab} onChange={(next) => router.setParams({ tab: next })} label="Разделы Workspace" />
     {!api || !project ? <Loading /> : null}
     {api && project && ["files", "diff", "ci"].includes(tab) ? <WorkspaceGit api={api} repos={project.repos || []} mode={tab as "files" | "diff" | "ci"} /> : null}
     {api && tab === "tasks" ? <WorkspaceTasks api={api} sid={sid} /> : null}

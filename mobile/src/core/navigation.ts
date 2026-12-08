@@ -17,6 +17,7 @@ export const ROUTE_INVENTORY: RouteInventoryItem[] = [
   { match: "/s/[sid],/s/[sid]/p/[pid]", section: "projects", features: "Проекты, режимы, создание, импорт/экспорт, переименование и удаление" },
   { match: "/s/[sid]/kb/[pid],/s/[sid]/sched/[pid]", section: "projects", features: "База знаний, связи, предложения и расписания проекта" },
   { match: "/s/[sid]/workspace", section: "projects", features: "Файлы, Git diff, CI, запуски и ручной SSH Workspace" },
+  { match: "/s/[sid]/results,/s/[sid]/terminal", section: "chats", features: "Полноэкранные результаты, вложения, media jobs, локальный терминал и SSH с исходным чатом" },
   { match: "/s/[sid]/prefs?tab=models", section: "models", features: "Каталог, провайдеры, избранное, роли, fallback и /models" },
   { match: "/s/[sid]/prefs?tab=repos", section: "projects", features: "GitHub/GitLab и репозитории проектов" },
   { match: "/servers/[cid],/s/[sid]/settings", section: "servers", features: "SSH-серверы, устройства сервера, отпечаток, отзыв и выход" },

@@ -8,25 +8,31 @@ import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { routeFor, startPush } from "@/platform/push";
+import { ClientExperienceProvider, useClientExperience } from "@/state/clientExperience";
 import { ServersProvider } from "@/state/servers";
 import { DeviceTerminalProvider } from "@/state/deviceTerminal";
 import { ModuleSyncProvider } from "@/state/moduleSync";
 import { useRememberWorkspace } from "@/state/workspaceContext";
+import { Client1DesktopShell } from "@/ui/Client1DesktopShell";
+import { Client1MobileShell } from "@/ui/Client1MobileShell";
 import { DesktopShell } from "@/ui/DesktopShell";
 import { MobileShell } from "@/ui/MobileShell";
 import { ThemeProvider, useTheme } from "@/ui/theme";
 
 function Themed() {
   const { p } = useTheme();
+  const { experience } = useClientExperience();
   useRememberWorkspace();
+  const Desktop = experience === "client1" ? Client1DesktopShell : DesktopShell;
+  const Mobile = experience === "client1" ? Client1MobileShell : MobileShell;
   return (
     <>
       <StatusBar style={p.dark ? "light" : "dark"} />
-      <DesktopShell>
-        <MobileShell>
+      <Desktop>
+        <Mobile>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.bg }, animation: "slide_from_right" }} />
-        </MobileShell>
-      </DesktopShell>
+        </Mobile>
+      </Desktop>
     </>
   );
 }
@@ -56,14 +62,16 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <ServersProvider>
-          <DeviceTerminalProvider>
-            <ModuleSyncProvider>
-              <Themed />
-              {Platform.OS === "web" ? null : <PushRouter />}
-            </ModuleSyncProvider>
-          </DeviceTerminalProvider>
-        </ServersProvider>
+        <ClientExperienceProvider>
+          <ServersProvider>
+            <DeviceTerminalProvider>
+              <ModuleSyncProvider>
+                <Themed />
+                {Platform.OS === "web" ? null : <PushRouter />}
+              </ModuleSyncProvider>
+            </DeviceTerminalProvider>
+          </ServersProvider>
+        </ClientExperienceProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

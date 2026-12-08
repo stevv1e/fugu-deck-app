@@ -6,6 +6,7 @@
 
 - [Руководство пользователя](USER_GUIDE.md) — установка Android/Windows, вход по коду, модели, чаты, Drive, webhook, media и модули.
 - [Интерфейс и маршрутизация](INTERFACE.md) — главное меню, разделы, Android/Windows навигация, запуск пространства и совместимость маршрутов.
+- [Client 1.0 — UX и opt-in preview](CLIENT_1_0_UX.md) — утверждённый интерфейс, универсальный чат, dynamic capabilities, инвентарь функций и макеты Windows/Android; реализация доступна за feature flag, но не является выпущенным поведением по умолчанию.
 - [Техническая архитектура](TECHNICAL_ARCHITECTURE.md) — компоненты, хранение данных, OAuth/DPoP/mTLS, Windows pairing, sandbox модулей и границы безопасности.
 - [Эксплуатация и сборки](OPERATIONS.md) — локальный запуск, тесты, GitHub Actions, образы GHCR, релизы и диагностика.
 - [Acceptance matrix](ACCEPTANCE.md) — автоматические проверки и фактические результаты на Android/Windows.

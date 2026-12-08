@@ -21,6 +21,7 @@ import type { ConversationFull, RunEvent, StoredMessage } from "@/core/types";
 import { desktopAvailable, desktopDropFiles } from "@/platform/desktop";
 import { readAll, readChunk } from "@/platform/files";
 import { pickFiles, pickPhotos, takePhoto } from "@/platform/pick";
+import { useClientExperience } from "@/state/clientExperience";
 import { useApi } from "@/state/hooks";
 import { loadModelPreferences } from "@/state/modelPreferences";
 import { useServers } from "@/state/servers";
@@ -322,6 +323,7 @@ export default function Chat() {
   const desktop = useDesktopLayout();
   const { sid, cid } = useLocalSearchParams<{ sid: string; cid: string }>();
   const { get } = useServers();
+  const { experience } = useClientExperience();
   const meId = get(sid)?.device?.user.id;
   const { api, error: apiError } = useApi(sid);
   const [conv, setConv] = useState<ConversationFull | null>(null);
@@ -784,7 +786,7 @@ export default function Chat() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }} edges={["top", "left", "right", "bottom"]} {...dropProps}>
       <TopBar title={conv?.title || "Чат"} back right={<IconBtn glyph="⋮" label="Контекст и переходы чата" onPress={() => { setModels(null); setChatMenu(!chatMenu); }} />} />
-      {conv && !conv.parent_id ? (
+      {experience !== "client1" && conv && !conv.parent_id && conv.mode !== "universal" ? (
         <View style={{ paddingHorizontal: desktop ? 24 : 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: p.line, width: "100%", maxWidth: desktop ? 1008 : undefined, alignSelf: "center" }}>
           <ModeSwitch compact mode={conv.project_id === "talk" ? "talk" : "eng"} disabled={!!runId || switching || !canWrite} onChange={(next) => { void changeMode(next); }} />
         </View>
@@ -802,6 +804,10 @@ export default function Chat() {
             <Btn small kind="ghost" title="Workspace" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/workspace`); }} />
             <Btn small kind="ghost" title="Задачи" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/tasks`); }} />
           </Row>
+          {experience === "client1" ? <Row gap={7} style={{ flexWrap: "wrap" }}>
+            <Btn small kind="ghost" title="Результаты" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/results?cid=${cid}`); }} />
+            {conv.project_id !== "talk" ? <Btn small kind="ghost" title="Терминал" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/terminal?cid=${cid}&kind=device`); }} /> : null}
+          </Row> : null}
           {conv.project_id !== "talk" ? <Row gap={7} style={{ flexWrap: "wrap" }}>
             <Btn small kind="ghost" title="База знаний" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/kb/${conv.project_id}`); }} />
             <Btn small kind="ghost" title="Расписание" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/sched/${conv.project_id}`); }} />

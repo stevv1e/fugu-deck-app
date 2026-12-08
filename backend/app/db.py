@@ -477,6 +477,10 @@ SCHEMA = [
     UPDATE agents SET tools=json_insert(tools, '$[#]', 'webhook')
         WHERE id='fugu' AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value='webhook');
     """,
+    # v35: новые универсальные чаты; существующие talk/engineering сохраняют прежнюю модель доступа
+    """
+    ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT 'legacy';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
@@ -562,12 +566,12 @@ class Database:
 
     async def create_conversation(self, model: str, project_id: str, created_by: str | None,
                                   title: str = "Новый чат", agent_id: str = DEFAULT_AGENT,
-                                  parent_id: str | None = None) -> dict:
+                                  parent_id: str | None = None, mode: str = "legacy") -> dict:
         cid, now = new_id(), time.time()
         await self._exec(
-            "INSERT INTO conversations (id,title,model,project_id,created_by,agent_id,parent_id,created_at,updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
-            (cid, title, model, project_id, created_by, agent_id, parent_id, now, now),
+            "INSERT INTO conversations (id,title,model,project_id,created_by,agent_id,parent_id,mode,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (cid, title, model, project_id, created_by, agent_id, parent_id, mode, now, now),
         )
         return await self.get_conversation(cid)  # type: ignore[return-value]
 

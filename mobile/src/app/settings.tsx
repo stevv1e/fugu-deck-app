@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { versionLabel } from "@/core/version";
+import { useClientExperience } from "@/state/clientExperience";
 import { useServers } from "@/state/servers";
 import { Btn, Card, Chip, Row, Screen, Txt } from "@/ui/kit";
 import { SectionHeading } from "@/ui/SectionHeading";
@@ -12,16 +13,32 @@ import { THEMES, useTheme } from "@/ui/theme";
 const STORAGE: Record<string, string> = {
   secure_enclave: "Secure Enclave — ключи в отдельном чипе iPhone",
   strongbox: "StrongBox — ключи в отдельном защищённом чипе",
-  tee: "TEE — ключи в защищённой среде процессора",
+  tee: "TEE — ключи в отдельной защищённой среде процессора",
   software: "Программные ключи в Keychain/Keystore",
 };
 
 export default function AppSettings() {
   const { p, setTheme } = useTheme();
   const { caps } = useServers();
+  const { experience, setExperience } = useClientExperience();
   return (
     <Screen title="Настройки">
-      <SectionHeading eyebrow="приложение" title="Ваш Fugu Deck" text="Оформление, защита ключей и сведения о текущей сборке." />
+      <SectionHeading eyebrow="приложение" title="Ваш Fugu Deck" text="Оформление, рабочая оболочка, защита ключей и сведения о текущей сборке." />
+      <Txt kind="label">интерфейс</Txt>
+      <Card accent={experience === "client1" ? p.accent : undefined}>
+        <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+          <View style={{ flex: 1, gap: 5 }}>
+            <Txt kind="h2">Client 1.0</Txt>
+            <Txt kind="small">Новая навигация поверх существующих чатов, проектов, моделей и терминалов. Доступна как предварительная версия; прежний интерфейс можно вернуть в любой момент.</Txt>
+          </View>
+          <Chip text={experience === "client1" ? "включён" : "выключен"} color={experience === "client1" ? p.ok : p.dim} />
+        </Row>
+        <Row gap={8}>
+          <Btn small kind={experience === "client1" ? "primary" : "ghost"} title="Client 1.0" onPress={() => setExperience("client1")} style={{ flex: 1 }} />
+          <Btn small kind={experience === "legacy" ? "primary" : "ghost"} title="Прежний" onPress={() => setExperience("legacy")} style={{ flex: 1 }} />
+        </Row>
+      </Card>
+
       <Txt kind="label">оформление</Txt>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {THEMES.map((t) => {

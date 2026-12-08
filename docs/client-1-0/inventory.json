@@ -1,0 +1,250 @@
+{
+  "schema": "fugu-client-inventory/1",
+  "base": "0.25.5",
+  "status": "approved-preview",
+  "items": [
+    {
+      "id": "auth.connections",
+      "area": "Вход и подключения",
+      "routes": ["/"],
+      "features": ["Подключённые серверы и пространства", "Статус устройства", "Вход", "Регистрация", "QR и ссылки-приглашения", "Переход в параметры"],
+      "target": "Существующий главный экран вне рабочей области",
+      "platforms": ["android", "windows"],
+      "mock": "Вне объёма редизайна: сохранить текущий экран"
+    },
+    {
+      "id": "auth.enrollment",
+      "area": "Вход и подключения",
+      "routes": ["/add", "/scan", "/join", "/oauth", "/s/[sid]/login"],
+      "features": ["Добавление сервера", "Сканирование QR", "OAuth", "Passkey", "Windows pairing по коду", "Device approval", "DPoP и mTLS"],
+      "target": "Существующие полноэкранные auth/pairing сценарии",
+      "platforms": ["android", "windows"],
+      "mock": "Вне объёма редизайна: не менять протокол и компоновку"
+    },
+    {
+      "id": "space.launch",
+      "area": "Пространства",
+      "routes": ["/launch/[sid]"],
+      "features": ["Проверка сессии и сертификата", "Пробуждение пространства", "Прогресс", "Повтор после ошибки", "Возврат без выхода"],
+      "target": "Существующий launch flow; последующий переход в универсальные чаты",
+      "platforms": ["android", "windows"],
+      "mock": "Состояния загрузки описаны в UX-документе"
+    },
+    {
+      "id": "space.selection",
+      "area": "Пространства",
+      "routes": ["/teams/[cid]"],
+      "features": ["Личное и общие пространства", "Запуск только по явному выбору", "Создание общего пространства", "Участники и настройки", "Устройство и интеграции кластера"],
+      "target": "Переключатель пространства и экран выбора пространств",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "chat.core",
+      "area": "Чаты",
+      "routes": ["/s/[sid]/chats", "/s/[sid]/c/[cid]", "/s/[sid]/results", "/s/[sid]/terminal"],
+      "features": ["Общий список старых и новых чатов", "Streaming", "Остановка", "Повтор durable run", "Страницы истории", "Стабильная прокрутка", "Подтверждения", "Личные и общие чаты"],
+      "target": "Универсальный чат без переключателя Инжиниринг/Общение",
+      "platforms": ["android", "windows"],
+      "mock": "windows-chat.png; windows-approval.png; android-chats.png; android-chat.png"
+    },
+    {
+      "id": "chat.attachments",
+      "area": "Чаты",
+      "routes": ["/s/[sid]/c/[cid]"],
+      "features": ["Камера", "Фото", "Файлы", "Windows drag-and-drop", "Chunked upload", "Прогресс", "Отмена", "Возобновление", "Unicode-имена", "Открытие и сохранение вложений"],
+      "target": "Composer → меню вложений; результаты открываются в контекстной панели",
+      "platforms": ["android", "windows"],
+      "mock": "windows-chat.png; android-chat.png"
+    },
+    {
+      "id": "chat.models",
+      "area": "Чаты и модели",
+      "routes": ["/s/[sid]/c/[cid]"],
+      "features": ["Auto model router", "Ручной выбор модели", "Выбор агента", "Multi-model исполнитель-ревью-сводка", "Fallback", "Предложение модели в общем чате", "Спонсор и лимиты"],
+      "target": "Composer → Auto/модель; расширенные роли в настройках моделей",
+      "platforms": ["android", "windows"],
+      "mock": "windows-chat.png; windows-settings.png; android-chat.png"
+    },
+    {
+      "id": "runs.center",
+      "area": "Задачи",
+      "routes": ["/s/[sid]/tasks"],
+      "features": ["Активные и завершённые запуски", "Фоновая работа", "Прогресс", "Ожидание подтверждения", "Уведомления", "Переход в исходный чат", "Остановка и продолжение"],
+      "target": "Активность в основной навигации и Run Center внутри чата",
+      "platforms": ["android", "windows"],
+      "mock": "windows-chat.png; windows-approval.png; android-chats.png; android-chat.png"
+    },
+    {
+      "id": "projects.core",
+      "area": "Проекты",
+      "routes": ["/s/[sid]", "/s/[sid]/p/[pid]"],
+      "features": ["Создание", "Импорт и экспорт", "Переименование", "Удаление", "Чаты проекта", "Репозитории", "Автоматический и ручной выбор контекста"],
+      "target": "Проекты в основной навигации; контекстный chip в composer",
+      "platforms": ["android", "windows"],
+      "mock": "windows-projects.png; android-chats.png"
+    },
+    {
+      "id": "projects.knowledge",
+      "area": "Знания и расписания",
+      "routes": ["/s/[sid]/kb/[pid]", "/s/[sid]/sched/[pid]"],
+      "features": ["FTS5/BM25 поиск", "Связи заметок", "Источник и ревизия", "Fresh/stale/unavailable", "Проверка актуальности", "Предложения", "Расписания"],
+      "target": "Страница проекта → Знания/Расписания; доказательства открываются в панели результата",
+      "platforms": ["android", "windows"],
+      "mock": "windows-projects.png; android-result.png"
+    },
+    {
+      "id": "workspace.git",
+      "area": "Workspace",
+      "routes": ["/s/[sid]/workspace"],
+      "features": ["Файлы репозитория", "Git diff", "CI", "Repo map и read symbol через агента", "Связь с проектом и чатом"],
+      "target": "Контекстные панели Изменения/Файлы/CI и полноэкранный Workspace",
+      "platforms": ["android", "windows"],
+      "mock": "windows-workspace.png; windows-projects.png"
+    },
+    {
+      "id": "workspace.local-terminal",
+      "area": "Терминал",
+      "routes": ["/s/[sid]/workspace"],
+      "features": ["Windows PowerShell/cmd через ConPTY", "Android app-private shell", "Вкладки и журнал", "Фоновые задачи", "Остановка и таймаут", "Read/workspace/allowlist/extended", "Подпись write/danger", "Очищенное окружение"],
+      "target": "Dock-панель Windows и полноэкранный Android terminal; запуск из чата и Workspace",
+      "platforms": ["android", "windows"],
+      "mock": "windows-workspace.png; android-terminal.png"
+    },
+    {
+      "id": "workspace.ssh",
+      "area": "Терминал и серверы",
+      "routes": ["/s/[sid]/workspace", "/servers/[cid]", "/s/[sid]/settings"],
+      "features": ["Ручной SSH", "SSH Gateway", "Серверные команды агента", "Отпечатки", "Подтверждение write/danger", "Журнал", "Отзыв и выход"],
+      "target": "Вкладка SSH в терминале; управление серверами в настройках пространства",
+      "platforms": ["android", "windows"],
+      "mock": "windows-workspace.png; windows-settings.png; android-terminal.png"
+    },
+    {
+      "id": "models.catalog",
+      "area": "Модели",
+      "routes": ["/s/[sid]/prefs?tab=models"],
+      "features": ["Каталог и провайдеры", "Поиск", "Избранное", "Недавние", "Роли simple/code/complex/media", "Fallback", "Обновление /models", "Готовность ключей"],
+      "target": "Настройки пространства → Модели; компактный выбор в composer",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "repositories.catalog",
+      "area": "Репозитории",
+      "routes": ["/s/[sid]/prefs?tab=repos"],
+      "features": ["GitHub/GitLab поиск", "Приватные репозитории", "Ошибки токена", "Связь с проектами", "Переход к Git-токенам"],
+      "target": "Настройки пространства → Git и репозитории",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "access.keys",
+      "area": "Доступы",
+      "routes": ["/keys/[cid]"],
+      "features": ["AI/Git ключи", "HPKE для keyguard", "Маскирование", "Удаление", "Месячный лимит", "Провайдеры и подсказки получения ключей"],
+      "target": "Настройки пространства → Модели и Git → Ключи",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "access.drive-webhook",
+      "area": "Подключения",
+      "routes": ["/keys/[cid]?kind=services", "/s/[sid]/c/[cid]"],
+      "features": ["Google Drive OAuth", "Drive read/write/create folder", "HTTPS webhook endpoint и Bearer", "JSON object/string", "Подпись подключения", "Ручной тест", "Агентский webhook_send"],
+      "target": "Настройки пространства → Подключения; автоматическое использование агентом",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "access.network",
+      "area": "Сетевой доступ",
+      "routes": ["/mcp/[cid]", "/egress/[cid]"],
+      "features": ["Существующий MCP client", "MCP endpoints", "Разрешённые домены", "Ограничения keyguard"],
+      "target": "Настройки пространства → Подключения → Сетевой доступ",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "permissions.agents",
+      "area": "Разрешения",
+      "routes": ["/s/[sid]/prefs?tab=agents", "/s/[sid]/skills"],
+      "features": ["Права агентов", "Группы инструментов", "Auto-write", "Опасные действия", "Скилы", "Обязательные подписи независимо от auto-write"],
+      "target": "Настройки пространства → Агенты и разрешения; краткий профиль в composer",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; windows-approval.png; android-settings.png"
+    },
+    {
+      "id": "permissions.team",
+      "area": "Участники и устройства",
+      "routes": ["/cluster/[cid]", "/team/[sid]", "/devices/[cid]"],
+      "features": ["Устройства", "Pairing", "Приглашения", "Device approval", "Отзыв", "Участники", "Роли", "Настройки общих пространств"],
+      "target": "Настройки пространства → Участники и устройства",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "media.core",
+      "area": "Медиа и документы",
+      "routes": ["/s/[sid]/c/[cid]"],
+      "features": ["Файлы до 2 ГБ", "FFmpeg audio extraction", "Транскрибация", "TXT/JSON/SRT", "Отчёты", "PDF/OCR диапазоны", "Прогресс и отмена", "Восстановление задач", "Генерация изображений"],
+      "target": "Автоматический pipeline по вложению; прогресс в чате; результат в панели Результат",
+      "platforms": ["android", "windows"],
+      "mock": "android-result.png; windows-chat.png"
+    },
+    {
+      "id": "modules.core",
+      "area": "Модули",
+      "routes": ["/modules"],
+      "features": ["Подписанный официальный каталог", "Custom Git sources", "Pinned commit и SHA-256", "Sandbox WebView/iframe", "Network allowlist", "Включение и удаление", "Конструктор и GitHub publishing", "Центр безопасности"],
+      "target": "Приложение → Модули; модуль может открываться как отдельный результат",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "modules.autonomy",
+      "area": "Автономность",
+      "routes": ["/modules"],
+      "features": ["JSON export/import", "E2EE backup", "Автоматическая очередь", "Vector clocks", "Tombstones", "Смена фразы", "Конфликты с явным выбором", "Keystore/DPAPI"],
+      "target": "Приложение → Модули → Перенос и синхронизация",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "app.settings",
+      "area": "Параметры приложения",
+      "routes": ["/settings"],
+      "features": ["Десять тем", "Уведомления", "Защита ключей устройства", "Биометрия", "Сведения о сборке", "Переход к модулям"],
+      "target": "Глобальные параметры приложения внизу навигации",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "app.updates",
+      "area": "Обновления",
+      "routes": ["/", "/settings"],
+      "features": ["Stable/beta", "Ed25519 manifest", "SHA-256", "Прогресс и отмена", "Отложенный перезапуск", "Windows rollback", "Unsigned policy и Authenticode policy"],
+      "target": "Параметры приложения → Обновления; ненавязчивый баннер в главном меню",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "usage.core",
+      "area": "Расходы",
+      "routes": ["/s/[sid]/usage"],
+      "features": ["Токены и стоимость", "Cached tokens", "Участники", "Модели", "Запуски", "Месячные лимиты"],
+      "target": "Настройки пространства → Расходы; краткая сводка в деталях запуска",
+      "platforms": ["android", "windows"],
+      "mock": "windows-settings.png; android-settings.png"
+    },
+    {
+      "id": "navigation.global",
+      "area": "Навигация",
+      "routes": ["/s/[sid]/chats", "/s/[sid]/workspace", "/settings", "/modules"],
+      "features": ["Переключение пространств", "Восстановление последнего маршрута", "Ctrl+K", "Ctrl+N", "Ctrl+Alt+T", "Deep links", "OAuth return", "fugudeck://", "Android Back"],
+      "target": "Стабильная оболочка, командная палитра и сохранение совместимости маршрутов",
+      "platforms": ["android", "windows"],
+      "mock": "Все макеты; существующие маршруты остаются compatibility layer"
+    }
+  ]
+}

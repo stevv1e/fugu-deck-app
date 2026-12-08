@@ -1362,6 +1362,7 @@ class ConvIn(BaseModel):
     agent_id: str | None = Field(None, max_length=31)  # какой агент ведёт чат (по умолчанию — fugu)
     title: str | None = Field(None, min_length=1, max_length=120)
     project_id: str | None = None  # перенести чат в другой проект (нужна роль редактора в обоих)
+    mode: str | None = Field(None, pattern="^(legacy|universal)$")  # только при создании; PATCH тип не меняет
 
 
 def _check_model(m: str | None) -> str:
@@ -1388,6 +1389,9 @@ async def list_convs(pid: str, u: dict = Me):
 @app.post("/api/projects/{pid}/conversations")
 async def create_conv(pid: str, body: ConvIn, u: dict = Me):
     await need(u, pid, "editor")
+    mode = body.mode or "legacy"
+    if mode == "universal" and pid == TALK_PROJECT:
+        raise HTTPException(400, "Универсальный чат создаётся в обычном проекте, а не в legacy «Общении»")
     agent = None
     if body.agent_id and pid != TALK_PROJECT:
         agent = await db().get_agent(body.agent_id)
@@ -1395,7 +1399,7 @@ async def create_conv(pid: str, body: ConvIn, u: dict = Me):
             raise HTTPException(400, "Нет такого агента")
     model = _check_model(body.model or (agent or {}).get("model") or None)
     # в общем пространстве спонсора назначает выбор модели с условиями оплаты (POST /model)
-    c = await db().create_conversation(model, pid, u["id"], body.title or "Новый чат")
+    c = await db().create_conversation(model, pid, u["id"], body.title or "Новый чат", mode=mode)
     if agent:
         await db().update_conversation(c["id"], agent_id=agent["id"])
         c["agent_id"] = agent["id"]
@@ -1426,6 +1430,8 @@ async def update_conv(cid: str, body: ConvIn, u: dict = Me):
         await need(u, to, "editor")
         if (r := agent().active_run(cid)) and r.status == "running":
             raise HTTPException(409, "В чате идёт выполнение — перенесите его, когда агент закончит")
+        if to == TALK_PROJECT and c.get("mode") == "universal":
+            raise HTTPException(409, "Универсальный чат нельзя переносить в legacy «Общение»")
         if to == TALK_PROJECT and c["project_id"] != TALK_PROJECT:
             eng_project = c["project_id"]
         elif c["project_id"] == TALK_PROJECT and to != TALK_PROJECT:
@@ -1811,7 +1817,8 @@ async def send(cid: str, body: MessageIn, u: dict = Me):
     await db().update_conversation(cid, **updates)
     run = await agent().start(cid, model, u, c["project_id"], keys, llm_key=llm_key, budget=budget,
                               payer_id=c.get("sponsor_id") if is_team() else u["id"],
-                              fallback_models=fallbacks, scenario=scenario, requested_model=requested, route=route)
+                              fallback_models=fallbacks, scenario=scenario, requested_model=requested, route=route,
+                              universal=c.get("mode") == "universal")
     return {"run_id": run.id, "route": route}
 
 

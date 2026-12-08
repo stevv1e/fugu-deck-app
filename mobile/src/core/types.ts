@@ -67,6 +67,7 @@ export type Conversation = {
   updated_at?: number;
   running?: boolean;
   agent_id?: string;
+  mode?: "legacy" | "universal";
   parent_id?: string | null; // под-чат оркестратора: id родительского чата, из которого его запустили
   [k: string]: unknown;
 };

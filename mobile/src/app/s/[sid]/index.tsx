@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { ProjectExport } from "@/core/api";
 import type { Project } from "@/core/types";
 import { pickText } from "@/platform/pick";
+import { useClientExperience } from "@/state/clientExperience";
 import { useApi, useLoad } from "@/state/hooks";
 import { clusterOfSid, parseSid } from "@/state/cluster";
 import { useServers } from "@/state/servers";
@@ -19,6 +20,7 @@ export default function Projects() {
   const { p } = useTheme();
   const { sid } = useLocalSearchParams<{ sid: string }>();
   const { get } = useServers();
+  const { experience } = useClientExperience();
   const rec = get(sid);
   const { api, error: apiError } = useApi(sid);
   const { data, error, loading, reload } = useLoad(useCallback(() => api?.projects() ?? null, [api]));
@@ -30,7 +32,8 @@ export default function Projects() {
   const [removing, setRemoving] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const [mode, setMode] = useMode(sid);
+  const [storedMode, setMode] = useMode(sid);
+  const mode = experience === "client1" ? "eng" : storedMode;
   // Удалить проект может его владелец; проект по умолчанию не удаляется — в нём живёт всё, что не разложено.
   const canDelete = (pr: Project) => pr.id !== "general" && (pr.my_role === undefined || pr.my_role === "owner");
   const canRename = (pr: Project) => pr.my_role === undefined || pr.my_role === "owner";
@@ -119,7 +122,7 @@ export default function Projects() {
               : <IconBtn glyph="⚙" label="Кластер и ключи" onPress={() => router.push({ pathname: "/cluster/[cid]", params: { cid: clusterOfSid(sid)! } })} />
             : <IconBtn glyph="⚙" label="Сервер и устройства" onPress={() => router.push(`/s/${sid}/settings`)} />
         } />
-      {mode ? <ModeSwitch mode={mode} onChange={setMode} /> : null}
+      {experience !== "client1" && mode ? <ModeSwitch mode={mode} onChange={setMode} /> : null}
       {mode === "talk" ? <TalkChats sid={sid} api={api} apiError={apiError} /> : mode === null ? <Loading /> : (
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}

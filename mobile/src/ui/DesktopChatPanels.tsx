@@ -16,7 +16,7 @@ function timeLabel(ts?: number) {
   return new Date(ts * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
 }
 
-export function DesktopConversationSidebar({ sid, cid }: { sid: string; cid: string }) {
+export function DesktopConversationSidebar({ sid, cid, onNewChat }: { sid: string; cid: string; onNewChat?: () => void }) {
   const { p } = useTheme();
   const { get } = useServers();
   const { api } = useApi(sid);
@@ -33,7 +33,7 @@ export function DesktopConversationSidebar({ sid, cid }: { sid: string; cid: str
       <View style={{ padding: 14, gap: 11 }}>
         <Row style={{ justifyContent: "space-between" }}>
           <View style={{ flex: 1 }}><Txt kind="h2" numberOfLines={1} style={{ fontSize: 15 }}>{rec?.name || "Пространство"}</Txt><Txt kind="small" numberOfLines={1}>{project?.name || "Загрузка проекта…"}</Txt></View>
-          <IconBtn glyph="+" label="Новый чат" onPress={() => project && router.push(`/s/${sid}/p/${project.id}`)} />
+          <IconBtn glyph="+" label="Новый чат" onPress={() => onNewChat ? onNewChat() : project && router.push(`/s/${sid}/p/${project.id}`)} />
         </Row>
         <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: p.line, backgroundColor: p.bg, borderRadius: 8, paddingHorizontal: 9 }}>
           <Txt kind="small">⌕</Txt>

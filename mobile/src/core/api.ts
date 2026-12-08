@@ -105,8 +105,8 @@ export class DeckApi {
   projects = () => this.s.request<Project[]>("GET", "/api/projects");
   createProject = (name: string, description = "") => this.s.request<Project>("POST", "/api/projects", { name, description });
   conversations = (pid: string) => this.s.request<Conversation[]>("GET", `/api/projects/${enc(pid)}/conversations`);
-  createConversation = (pid: string, model?: string, agentId?: string) =>
-    this.s.request<Conversation>("POST", `/api/projects/${enc(pid)}/conversations`, { model: model || null, agent_id: agentId || null });
+  createConversation = (pid: string, model?: string, agentId?: string, mode: "legacy" | "universal" = "legacy") =>
+    this.s.request<Conversation>("POST", `/api/projects/${enc(pid)}/conversations`, { model: model || null, agent_id: agentId || null, mode });
   agents = () => this.s.request<SpaceAgent[]>("GET", "/api/agents");
   saveAgent = (id: string, a: Partial<Omit<SpaceAgent, "id">>) => this.s.request<SpaceAgent>("PUT", `/api/agents/${enc(id)}`, a);
   deleteAgent = (id: string) => this.s.request("DELETE", `/api/agents/${enc(id)}`);
