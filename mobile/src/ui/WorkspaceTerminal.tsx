@@ -9,7 +9,7 @@ import { useLoad } from "@/state/hooks";
 import { Btn, Card, Chip, Empty, errText, Field, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
-export function WorkspaceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
+export function WorkspaceTerminal({ api, cid }: { api: DeckApi; cid: string; compact?: boolean }) {
   const { p } = useTheme();
   const servers = useLoad(useCallback(() => api.terminalServers(cid), [api, cid]));
   const [server, setServer] = useState("");

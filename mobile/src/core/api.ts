@@ -146,7 +146,7 @@ export class DeckApi {
     this.s.request<{ name: string; status: string; conclusion?: string; branch?: string; url: string; created_at: string }[]>("GET", `/api/workspace/repos/${enc(provider)}/ci?repo=${enc(repo)}&ref=${enc(ref)}`);
   workspaceRuns = () => this.s.request<{ run_id: string; conversation_id: string; project_id: string; model: string; status: string; started_at: number; scenario: boolean; terminal: boolean }[]>("GET", "/api/workspace/runs");
   terminalServers = (cid: string) => this.s.request<{ servers: { id: string; name?: string; host?: string }[] }>("GET", `/api/terminal/servers?cid=${enc(cid)}`);
-  terminalExec = (value: { cid: string; server: string; command: string; why: string; preview?: string }) =>
+  terminalExec = (value: { cid: string; server: string; command: string; why: string; preview?: string; session_id?: string }) =>
     this.s.request<{ run_id: string }>("POST", "/api/terminal/exec", value);
   localTerminalExec = (value: { cid: string; device_id: string; command: string; cwd: string; shell: string; timeout_seconds: number; wait?: boolean; why?: string }) =>
     this.s.request<{ run_id: string }>("POST", "/api/terminal/local/exec", value);

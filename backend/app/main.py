@@ -792,12 +792,13 @@ class TerminalIn(BaseModel):
     command: str = Field(..., min_length=1, max_length=2000)
     why: str = Field("", max_length=500)
     preview: str = Field("", max_length=2000)
+    session_id: str = Field("", max_length=128)
 
 
 @app.post("/api/terminal/exec")
 async def terminal_exec(body: TerminalIn, u: dict = Me):
     await conv_access(u, body.cid, "editor")
-    run = await agent().start_terminal(body.cid, u, body.server, body.command, body.why, body.preview)
+    run = await agent().start_terminal(body.cid, u, body.server, body.command, body.why, body.preview, body.session_id)
     return {"run_id": run.id}
 
 

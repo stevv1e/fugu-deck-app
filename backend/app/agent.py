@@ -973,7 +973,7 @@ class Agent:
 
     # ------------------------------------------------------------ ручные SSH и локальные команды Workspace
     async def start_terminal(self, cid: str, user: dict, server: str, command: str,
-                             why: str = "", preview: str = "") -> Run:
+                             why: str = "", preview: str = "", session_id: str = "") -> Run:
         conv = await self.db.get_conversation(cid) or {}
         keys: dict = {}  # ключи моделей не нужны ручному SSH-запуску
         run = Run(id=new_id(), conversation_id=cid, model="terminal", requested_model="terminal",
@@ -983,6 +983,8 @@ class Agent:
         args = {"server": server, "command": command, "why": why}
         if preview:
             args["preview"] = preview
+        if session_id:
+            args["session_id"] = session_id
         self.runs[run.id] = run
         await self.db.save_run(run)
         run.task = asyncio.create_task(self._run_terminal(run, args))

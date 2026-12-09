@@ -40,9 +40,11 @@ async def test_manual_terminal_run(client, monkeypatch):
 
     agent = main.agent()
     monkeypatch.setattr(agent, "_exec_tool", execute)
-    run = await agent.start_terminal(conversation["id"], {"id": "u1", "display_name": "Owner"}, "srv", "systemctl status x")
+    run = await agent.start_terminal(conversation["id"], {"id": "u1", "display_name": "Owner"}, "srv", "systemctl status x",
+                                     session_id="interactive-test")
     await run.task
     assert run.status == "done" and calls[0]["function"]["name"] == "ssh_exec"
+    assert calls[0]["function"]["arguments"] == '{"server": "srv", "command": "systemctl status x", "why": "", "session_id": "interactive-test"}'
     assert [e["type"] for e in run.events] == ["start", "tool_end", "terminal_result", "done"]
     assert run.events[2]["result"]["exit_code"] == 0
     listed = client.get("/api/workspace/runs").json()
