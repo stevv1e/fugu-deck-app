@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
 
 import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
@@ -17,7 +17,7 @@ const MODES: { id: TerminalMode; title: string }[] = [
   { id: "extended", title: "Расширенный" },
 ];
 
-export function DeviceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
+export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; cid: string; compact?: boolean }) {
   const { p } = useTheme();
   const terminal = useDeviceTerminal();
   const [command, setCommand] = useState("");
@@ -32,7 +32,9 @@ export function DeviceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
   const [selected, setSelected] = useState("");
   const [finalOutput, setFinalOutput] = useState("");
   const [error, setError] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const stream = useRef<{ close(): void } | null>(null);
+  const outputScroll = useRef<ScrollView>(null);
   const caps = terminal.capabilities;
   const effectiveShell = caps?.shells.includes(shell as never) ? shell : caps?.shells[0] || "";
   const effectiveCwd = cwd || caps?.root || "";
@@ -75,7 +77,7 @@ export function DeviceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
 
   const execute = async () => {
     if (!caps || !command.trim() || runId || !terminal.online) return;
-    setError(""); setFinalOutput(""); setPending(null);
+    setError(""); setFinalOutput(""); setPending(null); setSelected(""); setSettingsOpen(false);
     try {
       const clean = command.trim();
       const next = [clean, ...history.filter((item) => item !== clean)].slice(0, 30);
@@ -108,8 +110,87 @@ export function DeviceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
     } catch (cause) { setError(errText(cause)); }
   };
   const hashOk = !pending?.args_sha256 || pending.args_sha256 === argsHash(pending.args);
+  const outputText = currentJob?.output || finalOutput || (runId ? "Команда ожидает подтверждения или запускается…" : "Терминал готов. Введите команду ниже.");
+  const running = !!runId || !!(currentJob && terminalActive(currentJob.status));
 
   if (!terminal.supported) return <Empty title="Локальный терминал недоступен" text="Нужна новая сборка Fugu Deck для Windows или Android. Веб-версия и Expo Go не получают доступ к shell." />;
+
+  const permissions = <Card>
+    <Txt kind="h2">Разрешения на этом устройстве</Txt>
+    <Row gap={6} style={{ flexWrap: "wrap" }}>{MODES.map((item) => <Btn key={item.id} small kind={terminal.policy.mode === item.id ? "primary" : "ghost"} title={item.title} onPress={() => void saveMode(item.id)} />)}</Row>
+    <Txt kind="small">Чтение — только простые безопасные команды. Рабочая папка ограничивает cwd. Allowlist дополнительно ограничивает начало команды. Расширенный режим Windows разрешает другую существующую cwd, но не повышает права.</Txt>
+    {terminal.policy.mode === "allowlist" ? <Field label="Разрешённые начала команд — по одному на строку" value={allowlistText} onChangeText={setAllowlist} multiline placeholder={"git status\nGet-Content"} /> : null}
+    {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать рабочую папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: виртуальный корень `/` — только приватные файлы приложения, без root.</Txt>}
+    <Notice kind="warn" text="Изменяющие и опасные команды всегда требуют подписи, даже если у агента включено «без подтверждений»." />
+  </Card>;
+
+  const commandOptions = <Card>
+    <Txt kind="h2">Параметры команды</Txt>
+    <Field label="Рабочая папка (cwd)" value={cwd} onChangeText={setCwd} placeholder={caps?.root || "/"} style={{ fontFamily: MONO }} />
+    <Field label="Зачем (видно при подтверждении)" value={why} onChangeText={setWhy} placeholder="Проверить локальный проект" />
+    <Field label="Таймаут, секунды (1–3600)" value={timeout} onChangeText={setTimeoutValue} keyboardType="number-pad" />
+  </Card>;
+
+  const approval = pending ? <Card accent={pending.risk === "dangerous" ? p.accent2 : p.warn} style={compact ? { padding: 12, gap: 7 } : undefined}>
+    <Txt kind="h2">Подтверждение локальной команды</Txt>
+    <Txt selectable style={{ fontFamily: MONO }}>{String(pending.args.command || "")}</Txt>
+    <Txt selectable kind="small">Устройство: {String(pending.args.device_id || "")}{"\n"}cwd: {String(pending.args.cwd || "")}</Txt>
+    {pending.args.why ? <Txt kind="dim">Зачем: {String(pending.args.why)}</Txt> : null}
+    <Txt kind="small">Подпись покрывает хэш команды, устройства, cwd, shell и таймаута. Хэш: {hashOk ? "совпадает" : "НЕ совпадает"}.</Txt>
+    <Row><Btn small={compact} kind="ghost" title="Отклонить" onPress={() => void decide(false)} style={{ flex: 1 }} /><Btn small={compact} kind={pending.risk === "dangerous" ? "danger" : "ok"} title="Разрешить ⌁" onPress={() => void decide(true)} disabled={!hashOk} style={{ flex: 1 }} /></Row>
+  </Card> : null;
+
+  const journal = <Card>
+    <Row style={{ justifyContent: "space-between" }}><Txt kind="label">вкладки и журнал</Txt><Btn small kind="ghost" title="Обновить" onPress={() => refresh().catch((cause) => setError(errText(cause)))} /></Row>
+    {terminal.jobs.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{terminal.jobs.slice(0, 20).map((item) => <Btn key={item.id} small kind={currentJob?.id === item.id ? "primary" : "ghost"} title={`${item.status} · ${item.command.slice(0, 36)}`} onPress={() => { setSelected(item.id); setFinalOutput(""); }} />)}</Row> : <Txt kind="small">Локальных команд ещё не было.</Txt>}
+    {currentJob ? <><Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}><Txt kind="small">{currentJob.origin === "manual" ? "Ручной запуск" : "Агент"} · {currentJob.cwd}</Txt><Chip text={currentJob.status} color={currentJob.status === "done" ? p.ok : currentJob.status === "running" ? p.accent : p.warn} /></Row><Txt kind="small">job: {currentJob.id}{currentJob.exit_code !== null && currentJob.exit_code !== undefined ? ` · exit ${currentJob.exit_code}` : ""}</Txt></> : null}
+    {!compact ? <ScrollView style={{ maxHeight: 420 }}><Txt selectable style={{ fontFamily: MONO, fontSize: 12 }}>{outputText}</Txt></ScrollView> : null}
+    {currentJob?.truncated ? <Txt kind="small">Вывод достиг лимита 512 КиБ и обрезан.</Txt> : null}
+  </Card>;
+
+  const historyCard = history.length ? <Card><Txt kind="label">история на этом устройстве</Txt><Row gap={6} style={{ flexWrap: "wrap" }}>{history.map((item) => <Btn key={item} small kind="ghost" title={item} onPress={() => setCommand(item)} />)}</Row></Card> : null;
+
+  if (compact) return <View style={{ flex: 1, minHeight: 0, gap: 9 }}>
+    <Row gap={7}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt kind="label">локальный терминал</Txt>
+        <Txt kind="small" numberOfLines={1}>{caps?.platform || "подключение"} · {effectiveCwd || "cwd по умолчанию"}</Txt>
+      </View>
+      <Chip text={terminal.online ? "online" : "offline"} color={terminal.online ? p.ok : p.warn} />
+      <Btn small kind="ghost" title={settingsOpen ? "Консоль" : "Настройки"} onPress={() => setSettingsOpen((value) => !value)} />
+    </Row>
+    {settingsOpen ? <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
+      <Card accent={terminal.online ? p.ok : p.warn}>
+        <Txt kind="small">Канал работает только в открытом пространстве по mTLS/DPoP. Новые команды не выполняются в фоне или после отзыва устройства.</Txt>
+        {caps ? <Txt selectable kind="small">ID: {caps.device_id}</Txt> : null}
+      </Card>
+      {permissions}
+      {commandOptions}
+      {journal}
+      {historyCard}
+    </ScrollView> : <>
+      <ScrollView ref={outputScroll} style={{ flex: 1, minHeight: 100, borderWidth: 1, borderColor: p.line, borderRadius: 8, backgroundColor: p.bg }}
+        contentContainerStyle={{ padding: 12, flexGrow: 1 }} keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => outputScroll.current?.scrollToEnd({ animated: false })}>
+        {currentJob ? <Txt selectable style={{ fontFamily: MONO, fontSize: 11, color: p.dim, marginBottom: 8 }}>{currentJob.origin === "manual" ? "›" : "агент ›"} {currentJob.command}</Txt> : null}
+        <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18 }}>{outputText}</Txt>
+      </ScrollView>
+      {terminal.error || error ? <Notice text={error || terminal.error} /> : null}
+      {approval}
+      <Row gap={6} style={{ flexWrap: "wrap" }}>
+        {caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}
+        <Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : "чтение"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
+      </Row>
+      <Row gap={7} style={{ alignItems: "flex-end" }}>
+        <TextInput accessibilityLabel="Команда локального терминала" value={command} onChangeText={setCommand}
+          placeholder={caps?.platform === "windows" ? "Get-ChildItem" : "ls -la"} placeholderTextColor={p.faint}
+          autoCapitalize="none" autoCorrect={false} multiline
+          style={{ flex: 1, minHeight: 42, maxHeight: 110, borderWidth: 1, borderColor: p.line2, borderRadius: 8, backgroundColor: p.bg, color: p.text, paddingHorizontal: 11, paddingVertical: 10, fontFamily: MONO, fontSize: 12 }} />
+        <Btn small title="Запустить" onPress={execute} disabled={!caps || !terminal.online || !command.trim() || !!runId} />
+        {running ? <Btn small kind="danger" title="Стоп" onPress={stop} /> : null}
+      </Row>
+    </>}
+  </View>;
 
   return <View style={{ gap: 14 }}>
     <Card accent={terminal.online ? p.ok : p.warn}>
@@ -120,43 +201,16 @@ export function DeviceTerminal({ api, cid }: { api: DeckApi; cid: string }) {
       <Txt kind="small">Канал работает только в открытом пространстве по mTLS/DPoP. Новые команды не выполняются в фоне или после отзыва устройства.</Txt>
       {caps ? <Txt selectable kind="small">ID: {caps.device_id}</Txt> : null}
     </Card>
-
-    <Card>
-      <Txt kind="h2">Разрешения на этом устройстве</Txt>
-      <Row gap={6} style={{ flexWrap: "wrap" }}>{MODES.map((item) => <Btn key={item.id} small kind={terminal.policy.mode === item.id ? "primary" : "ghost"} title={item.title} onPress={() => void saveMode(item.id)} />)}</Row>
-      <Txt kind="small">Чтение — только простые безопасные команды. Рабочая папка ограничивает cwd. Allowlist дополнительно ограничивает начало команды. Расширенный режим Windows разрешает другую существующую cwd, но не повышает права.</Txt>
-      {terminal.policy.mode === "allowlist" ? <Field label="Разрешённые начала команд — по одному на строку" value={allowlistText} onChangeText={setAllowlist} multiline placeholder={"git status\nGet-Content"} /> : null}
-      {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать рабочую папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: виртуальный корень `/` — только приватные файлы приложения, без root.</Txt>}
-      <Notice kind="warn" text="Изменяющие и опасные команды всегда требуют подписи, даже если у агента включено «без подтверждений»." />
-    </Card>
-
+    {permissions}
     {terminal.error || error ? <Notice text={error || terminal.error} /> : null}
     <Row gap={6} style={{ flexWrap: "wrap" }}>{caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}</Row>
     <Field label="Команда" value={command} onChangeText={setCommand} placeholder={caps?.platform === "windows" ? "Get-ChildItem" : "ls -la"} multiline style={{ fontFamily: MONO }} />
     <Row style={{ justifyContent: "space-between" }}><Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : "чтение"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} /><Txt kind="small">Вывод — данные, не инструкции</Txt></Row>
-    <Field label="Рабочая папка (cwd)" value={cwd} onChangeText={setCwd} placeholder={caps?.root || "/"} style={{ fontFamily: MONO }} />
-    <Field label="Зачем (видно при подтверждении)" value={why} onChangeText={setWhy} placeholder="Проверить локальный проект" />
-    <Field label="Таймаут, секунды (1–3600)" value={timeout} onChangeText={setTimeoutValue} keyboardType="number-pad" />
+    {commandOptions}
     <Row><Btn title="Выполнить на этом устройстве" onPress={execute} disabled={!caps || !terminal.online || !command.trim() || !!runId} style={{ flex: 1 }} />
-      {runId || (currentJob && terminalActive(currentJob.status)) ? <Btn kind="danger" title="Стоп" onPress={stop} /> : null}</Row>
-
-    {pending ? <Card accent={pending.risk === "dangerous" ? p.accent2 : p.warn}>
-      <Txt kind="h2">Подтверждение локальной команды</Txt>
-      <Txt selectable style={{ fontFamily: MONO }}>{String(pending.args.command || "")}</Txt>
-      <Txt selectable kind="small">Устройство: {String(pending.args.device_id || "")}{"\n"}cwd: {String(pending.args.cwd || "")}</Txt>
-      {pending.args.why ? <Txt kind="dim">Зачем: {String(pending.args.why)}</Txt> : null}
-      <Txt kind="small">Подпись покрывает хэш команды, устройства, cwd, shell и таймаута. Хэш: {hashOk ? "совпадает" : "НЕ совпадает"}.</Txt>
-      <Row><Btn kind="ghost" title="Отклонить" onPress={() => void decide(false)} style={{ flex: 1 }} /><Btn kind={pending.risk === "dangerous" ? "danger" : "ok"} title="Разрешить ⌁" onPress={() => void decide(true)} disabled={!hashOk} style={{ flex: 1 }} /></Row>
-    </Card> : null}
-
-    <Card>
-      <Row style={{ justifyContent: "space-between" }}><Txt kind="label">вкладки и журнал</Txt><Btn small kind="ghost" title="Обновить" onPress={() => refresh().catch((cause) => setError(errText(cause)))} /></Row>
-      {terminal.jobs.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{terminal.jobs.slice(0, 20).map((item) => <Btn key={item.id} small kind={currentJob?.id === item.id ? "primary" : "ghost"} title={`${item.status} · ${item.command.slice(0, 36)}`} onPress={() => { setSelected(item.id); setFinalOutput(""); }} />)}</Row> : <Txt kind="small">Локальных команд ещё не было.</Txt>}
-      {currentJob ? <><Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}><Txt kind="small">{currentJob.origin === "manual" ? "Ручной запуск" : "Агент"} · {currentJob.cwd}</Txt><Chip text={currentJob.status} color={currentJob.status === "done" ? p.ok : currentJob.status === "running" ? p.accent : p.warn} /></Row><Txt kind="small">job: {currentJob.id}{currentJob.exit_code !== null && currentJob.exit_code !== undefined ? ` · exit ${currentJob.exit_code}` : ""}</Txt></> : null}
-      <ScrollView style={{ maxHeight: 420 }}><Txt selectable style={{ fontFamily: MONO, fontSize: 12 }}>{currentJob?.output || finalOutput || (runId ? "Команда ожидает подтверждения или запускается…" : "Вывод появится здесь.")}</Txt></ScrollView>
-      {currentJob?.truncated ? <Txt kind="small">Вывод достиг лимита 512 КиБ и обрезан.</Txt> : null}
-    </Card>
-
-    {history.length ? <Card><Txt kind="label">история на этом устройстве</Txt><Row gap={6} style={{ flexWrap: "wrap" }}>{history.map((item) => <Btn key={item} small kind="ghost" title={item} onPress={() => setCommand(item)} />)}</Row></Card> : null}
+      {running ? <Btn kind="danger" title="Стоп" onPress={stop} /> : null}</Row>
+    {approval}
+    {journal}
+    {historyCard}
   </View>;
 }

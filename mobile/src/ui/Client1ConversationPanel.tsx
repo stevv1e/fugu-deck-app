@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -41,9 +42,12 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
   const conv = useLoad(useCallback(() => api?.conversation(cid, { limit: CHAT_PAGE_SIZE }) ?? null, [api, cid]));
   const projects = useLoad(useCallback(() => api?.projects() ?? null, [api]));
   const [terminalKind, setTerminalKind] = useState<"device" | "ssh">("device");
+  const [creatingTerminalChat, setCreatingTerminalChat] = useState(false);
+  const [terminalError, setTerminalError] = useState("");
   const rec = get(sid);
   const data = conv.data;
   const project = projects.data?.find((item) => item.id === data?.project_id);
+  const compactTerminal = tab === "terminal" && terminalKind === "device" && data?.project_id !== "talk";
   const attachments = useMemo(() => {
     const byId = new Map<string, Attachment>();
     for (const message of data?.messages ?? []) {
@@ -51,6 +55,65 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
     }
     return [...byId.values()];
   }, [data?.messages]);
+
+  const createTerminalChat = async () => {
+    if (!api || creatingTerminalChat) return;
+    setCreatingTerminalChat(true);
+    setTerminalError("");
+    try {
+      const chat = await api.createConversation("general", undefined, undefined, "universal");
+      router.push(`/s/${sid}/c/${chat.id}`);
+    } catch (cause) {
+      setTerminalError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setCreatingTerminalChat(false);
+    }
+  };
+
+  const body = <>
+    {apiError || conv.error || terminalError ? <Notice text={(apiError || conv.error || terminalError)!} /> : null}
+    {!api || !data ? <Loading /> : null}
+    {api && data && tab === "result" ? (
+      <>
+        <Card accent={data.active_run ? p.ok : p.accent}>
+          <Row style={{ justifyContent: "space-between" }}>
+            <Txt kind="h2" style={{ flex: 1 }}>{data.title}</Txt>
+            <Chip text={data.active_run ? "работает" : "готов"} color={data.active_run ? p.ok : p.dim} />
+          </Row>
+          <Detail label="Проект" value={project?.name || data.project_id} />
+          <Detail label="Модель" value={data.model.split(":").pop() || data.model} accent />
+          <Detail label="Тип чата" value={data.mode === "universal" ? "Universal · Auto capabilities" : "Legacy · прежние права"} />
+          <Detail label="Сообщений на странице" value={String(data.messages.length)} />
+        </Card>
+        <View>
+          <Txt kind="label">файлы и результаты чата</Txt>
+          {attachments.length ? <View style={{ marginTop: 8 }}><AttachmentList items={attachments} api={api} /></View> : <Empty title="Файлов пока нет" text="Вложения, отчёты и созданные агентом документы появятся здесь." />}
+        </View>
+        <Card>
+          <Txt kind="label">контекст и безопасность</Txt>
+          <Txt kind="small">✓ DPoP-сессия устройства</Txt>
+          <Txt kind="small">✓ Ключ сервера закреплён</Txt>
+          {rec?.device?.certPem ? <Txt kind="small">✓ Сертификат mTLS</Txt> : null}
+          <Txt kind="small">✓ Изменения выполняются по правилам выбранного агента</Txt>
+        </Card>
+        {project?.repos?.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{project.repos.map((repo) => <Chip key={`${repo.provider}:${repo.repo}`} text={repo.repo} color={p.accent} />)}</Row> : null}
+      </>
+    ) : null}
+    {api && data && ["diff", "files", "ci"].includes(tab) ? <WorkspaceGit api={api} repos={project?.repos || []} mode={tab as "diff" | "files" | "ci"} /> : null}
+    {api && data && tab === "terminal" ? (
+      <>
+        <Row gap={6}>
+          <Btn small kind={terminalKind === "device" ? "primary" : "ghost"} title="Это устройство" onPress={() => setTerminalKind("device")} style={{ flex: 1 }} />
+          <Btn small kind={terminalKind === "ssh" ? "primary" : "ghost"} title="SSH" onPress={() => setTerminalKind("ssh")} style={{ flex: 1 }} />
+        </Row>
+        {!compactTerminal ? <Txt kind="small">Ручные команды и команды агента используют один защищённый job protocol и журнал.</Txt> : null}
+        {data.project_id === "talk" ? <Empty title="Нужен рабочий чат" text="Legacy «Общение» сохраняет прежний запрет SSH и терминала. Новый Universal-чат получит отдельный контекст прав и журнала.">
+          <Btn title="Создать Universal и открыть терминал" onPress={() => void createTerminalChat()} busy={creatingTerminalChat} />
+        </Empty> : terminalKind === "device" ? <DeviceTerminal api={api} cid={cid} compact /> : <WorkspaceTerminal api={api} cid={cid} />}
+      </>
+    ) : null}
+    {api && data && tab === "log" ? <WorkspaceTasks api={api} sid={sid} /> : null}
+  </>;
 
   return (
     <View style={{ width, backgroundColor: p.bg2, borderLeftWidth: 1, borderLeftColor: p.line, minHeight: 0 }}>
@@ -75,48 +138,8 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
           })}
         </ScrollView>
       </View>
-      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
-        {apiError || conv.error ? <Notice text={(apiError || conv.error)!} /> : null}
-        {!api || !data ? <Loading /> : null}
-        {api && data && tab === "result" ? (
-          <>
-            <Card accent={data.active_run ? p.ok : p.accent}>
-              <Row style={{ justifyContent: "space-between" }}>
-                <Txt kind="h2" style={{ flex: 1 }}>{data.title}</Txt>
-                <Chip text={data.active_run ? "работает" : "готов"} color={data.active_run ? p.ok : p.dim} />
-              </Row>
-              <Detail label="Проект" value={project?.name || data.project_id} />
-              <Detail label="Модель" value={data.model.split(":").pop() || data.model} accent />
-              <Detail label="Тип чата" value={data.mode === "universal" ? "Universal · Auto capabilities" : "Legacy · прежние права"} />
-              <Detail label="Сообщений на странице" value={String(data.messages.length)} />
-            </Card>
-            <View>
-              <Txt kind="label">файлы и результаты чата</Txt>
-              {attachments.length ? <View style={{ marginTop: 8 }}><AttachmentList items={attachments} api={api} /></View> : <Empty title="Файлов пока нет" text="Вложения, отчёты и созданные агентом документы появятся здесь." />}
-            </View>
-            <Card>
-              <Txt kind="label">контекст и безопасность</Txt>
-              <Txt kind="small">✓ DPoP-сессия устройства</Txt>
-              <Txt kind="small">✓ Ключ сервера закреплён</Txt>
-              {rec?.device?.certPem ? <Txt kind="small">✓ Сертификат mTLS</Txt> : null}
-              <Txt kind="small">✓ Изменения выполняются по правилам выбранного агента</Txt>
-            </Card>
-            {project?.repos?.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{project.repos.map((repo) => <Chip key={`${repo.provider}:${repo.repo}`} text={repo.repo} color={p.accent} />)}</Row> : null}
-          </>
-        ) : null}
-        {api && data && ["diff", "files", "ci"].includes(tab) ? <WorkspaceGit api={api} repos={project?.repos || []} mode={tab as "diff" | "files" | "ci"} /> : null}
-        {api && data && tab === "terminal" ? (
-          <>
-            <Row gap={6}>
-              <Btn small kind={terminalKind === "device" ? "primary" : "ghost"} title="Это устройство" onPress={() => setTerminalKind("device")} style={{ flex: 1 }} />
-              <Btn small kind={terminalKind === "ssh" ? "primary" : "ghost"} title="SSH" onPress={() => setTerminalKind("ssh")} style={{ flex: 1 }} />
-            </Row>
-            <Txt kind="small">Ручные команды и команды агента используют один защищённый job protocol и журнал.</Txt>
-            {data.project_id === "talk" ? <Empty title="Нужен рабочий чат" text="Legacy «Общение» сохраняет прежний запрет SSH и терминала. Создайте новый Universal-чат: активация возможностей не меняет права старых разговоров." /> : terminalKind === "device" ? <DeviceTerminal api={api} cid={cid} /> : <WorkspaceTerminal api={api} cid={cid} />}
-          </>
-        ) : null}
-        {api && data && tab === "log" ? <WorkspaceTasks api={api} sid={sid} /> : null}
-      </ScrollView>
+      {compactTerminal ? <View style={{ flex: 1, minHeight: 0, padding: 12 }}>{body}</View> :
+        <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>}
     </View>
   );
 }
