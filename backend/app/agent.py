@@ -893,7 +893,8 @@ class Agent:
         except json.JSONDecodeError as e:
             await run.emit("tool_end", call_id=call["id"], name=name, ok=False, error=f"bad json: {e}")
             return json.dumps({"error": f"Аргументы не являются корректным JSON: {e}"}, ensure_ascii=False)
-        manual_terminal = name == "terminal_exec" and run.state.get("manual_terminal") is True and run.project_id != TALK_PROJECT
+        manual_terminal = name in ("terminal_exec", "ssh_exec") and run.state.get("manual_terminal") is True and run.project_id != TALK_PROJECT
+        manual_unsigned = manual_terminal and run.state.get("manual_signature") is not True
         if not tool or (not manual_terminal and tool not in self.tools_for(run)):
             # модель могла вызвать инструмент, которого ей в этом режиме не давали (например, Git в «Общении»)
             return json.dumps({"error": f"Инструмент {name} здесь недоступен"}, ensure_ascii=False)
@@ -916,10 +917,10 @@ class Agent:
         mode, signed = approval_mode(run.agent, self.policy.mode, name)
         signed = signed or risk in tool.signed_risks
         policy = ApprovalPolicy(mode)
-        # Команду на сервере исполняет ssh-gateway, и подпись человека нужна ему, а не нам: настройка «не спрашивать
-        # подтверждений» на неё не действует. sign — действие, которое телефон подпишет вместо обычного разрешения.
-        sign = ssh_tools.sign_request(ctx, args) if name == "ssh_exec" else None
-        waiting = policy.needs_approval(risk) or risk in tool.signed_risks or sign or tool.always_confirm
+        # Для команд модели подпись обязательна независимо от общего режима. Ручной ввод владельца может идти
+        # без неё только через отдельный terminal endpoint; модель не может установить этот признак в аргументах.
+        sign = ssh_tools.sign_request(ctx, args) if name == "ssh_exec" and not manual_unsigned else None
+        waiting = not manual_unsigned and bool(policy.needs_approval(risk) or risk in tool.signed_risks or sign or tool.always_confirm)
         await self.db.save_run(run)
         await self.db.save_run_tool(run.id, call["id"], name, args, risk, "waiting_approval" if waiting else "pending")
         if waiting:
@@ -973,13 +974,14 @@ class Agent:
 
     # ------------------------------------------------------------ ручные SSH и локальные команды Workspace
     async def start_terminal(self, cid: str, user: dict, server: str, command: str,
-                             why: str = "", preview: str = "", session_id: str = "") -> Run:
+                             why: str = "", preview: str = "", session_id: str = "", require_signature: bool = False) -> Run:
         conv = await self.db.get_conversation(cid) or {}
         keys: dict = {}  # ключи моделей не нужны ручному SSH-запуску
         run = Run(id=new_id(), conversation_id=cid, model="terminal", requested_model="terminal",
                   project_id=conv.get("project_id") or "", user=user, keys=keys,
                   git=self._git_for(keys, cid, user.get("id", "")),
-                  agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT), on_event=self._persist_event)
+                  agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT),
+                  state={"manual_terminal": True, "manual_signature": require_signature}, on_event=self._persist_event)
         args = {"server": server, "command": command, "why": why}
         if preview:
             args["preview"] = preview
@@ -991,14 +993,14 @@ class Agent:
         await self._publish("run.started", run)
         return run
 
-    async def start_local_terminal(self, cid: str, user: dict, args: dict) -> Run:
+    async def start_local_terminal(self, cid: str, user: dict, args: dict, require_signature: bool = False) -> Run:
         conv = await self.db.get_conversation(cid) or {}
         keys: dict = {}
         run = Run(id=new_id(), conversation_id=cid, model="terminal", requested_model="terminal",
                   project_id=conv.get("project_id") or "", user=user, keys=keys,
                   git=self._git_for(keys, cid, user.get("id", "")),
                   agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT),
-                  state={"manual_terminal": True}, on_event=self._persist_event)
+                  state={"manual_terminal": True, "manual_signature": require_signature}, on_event=self._persist_event)
         args = {**args, "manual": True}
         self.runs[run.id] = run
         await self.db.save_run(run)

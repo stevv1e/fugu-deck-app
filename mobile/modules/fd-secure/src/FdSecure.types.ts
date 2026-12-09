@@ -22,6 +22,7 @@ export type NativeTerminalConfig = {
   deviceId: string;
   mode: "read" | "workspace" | "allowlist" | "extended";
   allowlist: string[];
+  manualSignature: boolean;
 };
 
 export type NativeTerminalRequest = {
@@ -31,6 +32,7 @@ export type NativeTerminalRequest = {
   cwd: string;
   approval: string;
   timeoutSeconds: number;
+  origin: "agent" | "manual";
 };
 
 export type NativeTerminalJob = {

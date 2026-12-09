@@ -32,6 +32,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
   const terminal = useDeviceTerminal();
   const host = useRef<HTMLDivElement>(null);
   const online = useRef(terminal.online);
+  const manualSignature = useRef(terminal.policy.manualSignature);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState<ApprovalRequest | null>(null);
   const [error, setError] = useState("");
@@ -40,6 +41,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
   const refresh = terminal.refresh;
 
   useEffect(() => { online.current = terminal.online; }, [terminal.online]);
+  useEffect(() => { manualSignature.current = terminal.policy.manualSignature; }, [terminal.policy.manualSignature]);
 
   useEffect(() => {
     if (!host.current || !caps?.device_id) return;
@@ -118,6 +120,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         const result = await api.localTerminalExec({
           cid, device_id: caps.device_id, command, cwd: cwd.current, shell,
           timeout_seconds: 120, why: "Интерактивная команда пользователя",
+          require_signature: manualSignature.current,
         });
         runId = result.run_id;
         let failed = false;
@@ -272,7 +275,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     </Card> : null}
     <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <Row gap={5}>{caps.shells.map((item) => <Btn key={item} small kind={item === shell ? "primary" : "ghost"} title={item} onPress={() => { if (item !== "sh") onShellChange(item); }} />)}</Row>
-      <Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : terminal.online ? "готов" : "offline"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
+      <Chip text={risk === "read" ? terminal.online ? "готов" : "offline" : terminal.policy.manualSignature ? `${risk === "dangerous" ? "опасно" : "изменение"} · подпись` : "ручной запуск"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
     </Row>
   </View>;
 }

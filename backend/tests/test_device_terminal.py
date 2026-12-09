@@ -75,6 +75,19 @@ async def test_nonread_requires_approval_and_cancel_reaches_device(tmp_path):
         await db.close()
 
 
+async def test_unsigned_manual_requires_explicit_origin_and_agent_still_needs_signature(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        job = await broker.create(user(), args(command="New-Item x"), run_id="r", origin="manual",
+                                  approval="", require_approval=False)
+        assert job["origin"] == "manual" and job["approval"] == ""
+        with pytest.raises(DeviceTerminalError, match="подпись"):
+            await broker.create(user(), args(command="New-Item y"), run_id="r", origin="agent", approval="")
+    finally:
+        await db.close()
+
+
 async def test_device_cannot_claim_or_finish_another_device_job(tmp_path):
     db, broker = await make_broker(tmp_path)
     try:
@@ -192,7 +205,7 @@ async def test_manual_terminal_uses_device_policy_not_agent_acl(client):
     agent = main.agent()
     device_id = "d-manual-terminal"
     await agent.device_terminal.poll(owner, device_id, {"platform": "windows", "shells": ["powershell"]}, 0)
-    arguments = {"device_id": device_id, "command": "Get-Location", "cwd": "", "shell": "powershell",
+    arguments = {"device_id": device_id, "command": "New-Item report.txt", "cwd": "", "shell": "powershell",
                  "timeout_seconds": 10, "wait": False, "manual": True}
     run = None
     try:

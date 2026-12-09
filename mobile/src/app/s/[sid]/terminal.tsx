@@ -52,7 +52,7 @@ export default function DeviceTerminalScreen() {
   return (
     <Screen title="Терминал" back scroll={!fixedConsole}>
       <View style={fixedConsole ? { flex: 1, minHeight: 0, width: "100%", maxWidth: 1380, alignSelf: "center", padding: 20, gap: 12 } : { gap: 14 }}>
-        {!desktop ? <SectionHeading eyebrow={rec.name} title="Устройство и SSH" text="Полноэкранный доступ к существующему локальному shell и SSH Gateway. Ручной и агентский запуск используют один журнал и одни подтверждения." /> : null}
+        {!desktop ? <SectionHeading eyebrow={rec.name} title="Устройство и SSH" text="Полноэкранный доступ к локальному shell и SSH Gateway. Ручной ввод выполняется сразу; команды агента требуют отдельной подписи." /> : null}
         {apiError || actionError ? <Notice text={(apiError || actionError)!} /> : null}
         <Tabs items={[{ id: "device", title: "Это устройство" }, { id: "ssh", title: "SSH" }]} value={terminalKind}
           onChange={(next) => router.setParams({ kind: next })} label="Тип терминала" />

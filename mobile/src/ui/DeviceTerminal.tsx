@@ -107,6 +107,7 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
       const result = await api.localTerminalExec({
         cid, device_id: caps.device_id, command: clean, cwd: effectiveCwd.trim(), shell: effectiveShell,
         timeout_seconds: Math.max(1, Math.min(Number(timeout) || 120, 3600)), why: why.trim(),
+        require_signature: terminal.policy.manualSignature,
       });
       setActiveCommand(clean);
       setCommand("");
@@ -157,7 +158,9 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
     <Txt kind="small">Чтение — только простые безопасные команды. Рабочая папка ограничивает cwd. Allowlist дополнительно ограничивает начало команды. Расширенный режим Windows разрешает другую существующую cwd, но не повышает права.</Txt>
     {terminal.policy.mode === "allowlist" ? <Field label="Разрешённые начала команд — по одному на строку" value={allowlistText} onChangeText={setAllowlist} multiline placeholder={"git status\nGet-Content"} /> : null}
     {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать рабочую папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: виртуальный корень `/` — только приватные файлы приложения, без root.</Txt>}
-    <Notice kind="warn" text="Изменяющие и опасные команды всегда требуют подписи, даже если у агента включено «без подтверждений»." />
+    <Btn small kind={terminal.policy.manualSignature ? "primary" : "ghost"} title={terminal.policy.manualSignature ? "Подпись ручных команд включена" : "Ручные команды без подтверждения"}
+      onPress={() => terminal.updatePolicy({ manualSignature: !terminal.policy.manualSignature }).catch((cause) => setError(errText(cause)))} />
+    <Notice kind="warn" text="Команды, сгенерированные агентом, всегда требуют подписи. Подтверждение ручного ввода отключено по умолчанию; при необходимости включите его выше. Ограничения режима устройства продолжают действовать." />
   </Card>;
 
   const commandOptions = <Card>
@@ -231,7 +234,7 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
       {approval}
       <Row gap={6} style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
         <Row gap={5}>{caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}</Row>
-        <Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : "чтение"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
+        <Chip text={risk === "read" ? "чтение" : terminal.policy.manualSignature ? `${risk === "dangerous" ? "опасно" : "изменение"} · подпись` : "ручной запуск"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
       </Row>
       <Row gap={6} style={{ borderWidth: 1, borderColor: p.line2, borderRadius: 8, backgroundColor: p.bg, paddingLeft: 10, paddingRight: 5, paddingVertical: 4 }}>
         <Txt numberOfLines={1} style={{ maxWidth: compact ? 145 : 280, fontFamily: MONO, fontSize: 11, color: p.accent }}>{prompt}</Txt>

@@ -25,7 +25,7 @@ export type InteractiveTerminalEvent = {
 
 type DesktopTerminal = {
   terminalCapabilities(): Promise<TerminalCapabilities>;
-  terminalConfigure(value: { deviceId: string; mode: TerminalMode; allowlist: string[]; root?: string }): Promise<TerminalCapabilities>;
+  terminalConfigure(value: { deviceId: string; mode: TerminalMode; allowlist: string[]; root?: string; manualSignature: boolean }): Promise<TerminalCapabilities>;
   terminalChooseRoot(): Promise<string | null>;
   terminalExec(value: Record<string, unknown>): Promise<unknown>;
   terminalRead(id: string, offset: number): Promise<LocalTerminalRead>;
@@ -53,14 +53,14 @@ export function interactiveTerminalSupported(): boolean {
     bridge.terminalSessionResize && bridge.terminalSessionClose && bridge.onTerminalSession);
 }
 
-export async function configureLocalTerminal(deviceId: string, mode: TerminalMode, allowlist: string[], root?: string): Promise<TerminalCapabilities> {
+export async function configureLocalTerminal(deviceId: string, mode: TerminalMode, allowlist: string[], root: string | undefined, manualSignature: boolean): Promise<TerminalCapabilities> {
   if (Platform.OS === "android") {
     if (!FdSecure?.terminalConfigure) throw new Error("Нужна новая сборка Android с app-private terminal");
-    return await FdSecure.terminalConfigure({ deviceId, mode, allowlist }) as unknown as TerminalCapabilities;
+    return await FdSecure.terminalConfigure({ deviceId, mode, allowlist, manualSignature }) as unknown as TerminalCapabilities;
   }
   const bridge = desktop();
   if (!bridge?.terminalConfigure) throw new Error("Локальный терминал доступен только в приложении Windows");
-  return bridge.terminalConfigure({ deviceId, mode, allowlist, root });
+  return bridge.terminalConfigure({ deviceId, mode, allowlist, root, manualSignature });
 }
 
 export async function chooseLocalTerminalRoot(): Promise<string | null> {
@@ -69,13 +69,13 @@ export async function chooseLocalTerminalRoot(): Promise<string | null> {
   return bridge.terminalChooseRoot();
 }
 
-export async function startLocalTerminal(job: DeviceTerminalJob): Promise<void> {
-  const { approval } = terminalJobAllowed(job, job.device_id);
+export async function startLocalTerminal(job: DeviceTerminalJob, allowUnsignedManual = false): Promise<void> {
+  const { approval } = terminalJobAllowed(job, job.device_id, allowUnsignedManual);
   if (Platform.OS === "android") {
     if (!FdSecure?.terminalStart) throw new Error("Android terminal недоступен");
     FdSecure.terminalStart({
       id: job.id, deviceId: job.device_id, command: job.command, cwd: job.cwd,
-      approval, timeoutSeconds: job.timeout_seconds,
+      approval, timeoutSeconds: job.timeout_seconds, origin: job.origin,
     });
     return;
   }
@@ -83,7 +83,7 @@ export async function startLocalTerminal(job: DeviceTerminalJob): Promise<void> 
   if (!bridge?.terminalExec) throw new Error("Windows terminal недоступен");
   await bridge.terminalExec({
     id: job.id, device_id: job.device_id, command: job.command, cwd: job.cwd, shell: job.shell,
-    risk: job.risk, approval, timeout_seconds: job.timeout_seconds,
+    risk: job.risk, approval, timeout_seconds: job.timeout_seconds, origin: job.origin, allow_unsigned_manual: allowUnsignedManual,
   });
 }
 

@@ -108,7 +108,7 @@ class DeviceTerminalBroker:
         return ids
 
     async def create(self, user: dict, args: dict, *, run_id: str, origin: str, approval: str,
-                     approval_args: dict | None = None) -> dict:
+                     approval_args: dict | None = None, require_approval: bool = True) -> dict:
         device_id = str(args.get("device_id") or "")
         present = self._presence(user["id"], device_id)
         if not present:
@@ -116,10 +116,8 @@ class DeviceTerminalBroker:
         command = str(args["command"]).strip()
         shell = str(args.get("shell") or ("sh" if present["platform"] == "android" else "powershell"))
         risk = command_risk(command)
-        if risk != "read" and not approval:
+        if require_approval and risk != "read" and not approval:
             raise DeviceTerminalError("Изменяющей или опасной команде нужна подпись владельца")
-        if risk == "dangerous" and not approval:
-            raise DeviceTerminalError("Опасная команда без подписи запрещена")
         count = await self.db._one(
             "SELECT COUNT(*) n FROM device_terminal_jobs WHERE device_id=? AND status IN ('queued','running')", (device_id,)
         )

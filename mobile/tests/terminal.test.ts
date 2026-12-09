@@ -48,3 +48,11 @@ test("danger classification is recomputed locally instead of trusting server lab
   const value = job({ command: "Remove-Item x", risk: "read", args: { command: "Get-Location" }, approval: "" });
   assert.throws(() => terminalJobAllowed(value, "d-windows"), /Подпись/);
 });
+
+test("unsigned manual mode is local opt-in and never covers agent commands", () => {
+  const manual = job({ command: "New-Item x", risk: "write", origin: "manual", approval: "" });
+  assert.throws(() => terminalJobAllowed(manual, "d-windows"), /Подпись/);
+  assert.equal(terminalJobAllowed(manual, "d-windows", true).risk, "write");
+  const agent = { ...manual, origin: "agent" as const };
+  assert.throws(() => terminalJobAllowed(agent, "d-windows", true), /Подпись/);
+});

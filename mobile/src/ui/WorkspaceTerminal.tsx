@@ -5,12 +5,14 @@ import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
 import type { RunEvent } from "@/core/types";
 import { prefs } from "@/platform/storage";
+import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { useLoad } from "@/state/hooks";
 import { Btn, Card, Chip, Empty, errText, Field, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
 export function WorkspaceTerminal({ api, cid }: { api: DeckApi; cid: string; compact?: boolean }) {
   const { p } = useTheme();
+  const deviceTerminal = useDeviceTerminal();
   const servers = useLoad(useCallback(() => api.terminalServers(cid), [api, cid]));
   const [server, setServer] = useState("");
   const [command, setCommand] = useState("");
@@ -51,7 +53,8 @@ export function WorkspaceTerminal({ api, cid }: { api: DeckApi; cid: string; com
     try {
       const next = [command.trim(), ...history.filter((x) => x !== command.trim())].slice(0, 20);
       setHistory(next); await prefs.set(`fd:terminal-history:${cid}`, next);
-      const result = await api.terminalExec({ cid, server: effectiveServer, command: command.trim(), why: why.trim(), preview: preview.trim() || undefined });
+      const result = await api.terminalExec({ cid, server: effectiveServer, command: command.trim(), why: why.trim(), preview: preview.trim() || undefined,
+        require_signature: deviceTerminal.policy.manualSignature });
       follow(result.run_id);
     } catch (e) { setError(errText(e)); }
   };
@@ -66,7 +69,7 @@ export function WorkspaceTerminal({ api, cid }: { api: DeckApi; cid: string; com
   return <View style={{ gap: 14 }}>
     <Card accent={p.accent}>
       <Txt kind="label">ssh gateway · одна команда за раз</Txt>
-      <Txt kind="small">Чтение может идти без подтверждения, если владелец разрешил. Изменяющие и опасные команды требуют подписи именно этой команды ключом устройства.</Txt>
+      <Txt kind="small">Ручной ввод владельца выполняется без подтверждения, если подпись ручных команд не включена в настройках терминала. Команды агента подписываются отдельно.</Txt>
     </Card>
     {servers.error ? <Notice text={servers.error} /> : null}
     {servers.data && !servers.data.servers.length ? <Empty title="Нет доступных серверов" text="Выдайте агенту доступ в настройках серверов пространства." /> : null}

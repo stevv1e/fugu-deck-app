@@ -22,7 +22,12 @@ function cleanEnvironment(root) {
     SystemRoot: systemRoot,
     WINDIR: systemRoot,
     COMSPEC: path.join(systemRoot, "System32", "cmd.exe"),
-    PATH: [path.join(systemRoot, "System32"), path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0")].join(";"),
+    PATH: [
+      path.join(systemRoot, "System32"),
+      path.join(systemRoot, "System32", "OpenSSH"),
+      path.join(systemRoot, "System32", "Wbem"),
+      path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0"),
+    ].join(";"),
     PATHEXT: ".COM;.EXE;.BAT;.CMD",
     TEMP: path.join(root, ".tmp"),
     TMP: path.join(root, ".tmp"),
@@ -110,7 +115,8 @@ class WindowsTerminal {
     }
     const command = String(req.command || "").trim();
     const risk = commandRisk(command);
-    if (risk !== "read" && !req.approval) throw new Error("Изменяющей или опасной команде нужна подпись владельца");
+    const unsignedManual = req.origin === "manual" && req.allow_unsigned_manual === true;
+    if (risk !== "read" && !req.approval && !unsignedManual) throw new Error("Изменяющей или опасной команде нужна подпись владельца");
     if (state.mode === "read" && risk !== "read") throw new Error("Режим «только чтение» запрещает эту команду");
     if (state.mode === "allowlist" && !state.allowlist.some((prefix) => command === prefix || command.startsWith(prefix + " "))) throw new Error("Команда не входит в allowlist устройства");
     if (!["powershell", "cmd"].includes(req.shell)) throw new Error("Shell не поддерживается Windows");

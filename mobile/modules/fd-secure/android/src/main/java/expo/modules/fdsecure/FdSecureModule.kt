@@ -72,6 +72,7 @@ class TerminalConfig : Record {
   @Field var deviceId: String = ""
   @Field var mode: String = "read"
   @Field var allowlist: List<String> = emptyList()
+  @Field var manualSignature: Boolean = false
 }
 
 class TerminalReq : Record {
@@ -81,6 +82,7 @@ class TerminalReq : Record {
   @Field var cwd: String = ""
   @Field var approval: String = ""
   @Field var timeoutSeconds: Int = 120
+  @Field var origin: String = "agent"
 }
 
 private class TerminalJob(val id: String, val command: String, val process: Process) {
@@ -103,6 +105,7 @@ class FdSecureModule : Module() {
   @Volatile private var terminalDeviceId = ""
   @Volatile private var terminalMode = "read"
   @Volatile private var terminalAllowlist: List<String> = emptyList()
+  @Volatile private var terminalManualSignature = false
 
   private val context: Context
     get() = appContext.reactContext ?: throw IllegalStateException("Нет контекста приложения")
@@ -317,6 +320,7 @@ class FdSecureModule : Module() {
       terminalDeviceId = config.deviceId
       terminalMode = config.mode
       terminalAllowlist = config.allowlist.map { it.trim() }
+      terminalManualSignature = config.manualSignature
       terminalRoot().mkdirs()
       mapOf("platform" to "android", "shells" to listOf("sh"), "mode" to terminalMode, "root" to "/", "device_id" to terminalDeviceId)
     }
@@ -383,7 +387,8 @@ class FdSecureModule : Module() {
     require(terminalJobs.values.count { it.status == "running" } < 20) { "Локальная очередь заполнена" }
     val command = req.command.trim()
     val risk = terminalRisk(command)
-    require(risk == "read" || req.approval.isNotEmpty()) { "Изменяющей или опасной команде нужна подпись владельца" }
+    val unsignedManual = req.origin == "manual" && !terminalManualSignature
+    require(risk == "read" || req.approval.isNotEmpty() || unsignedManual) { "Изменяющей или опасной команде нужна подпись владельца" }
     require(terminalMode != "read" || risk == "read") { "Режим «только чтение» запрещает эту команду" }
     require(terminalMode != "allowlist" || terminalAllowlist.any { command == it || command.startsWith("$it ") }) {
       "Команда не входит в allowlist устройства"

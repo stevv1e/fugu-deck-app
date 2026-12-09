@@ -793,12 +793,16 @@ class TerminalIn(BaseModel):
     why: str = Field("", max_length=500)
     preview: str = Field("", max_length=2000)
     session_id: str = Field("", max_length=128)
+    require_signature: bool = False
 
 
 @app.post("/api/terminal/exec")
 async def terminal_exec(body: TerminalIn, u: dict = Me):
     await conv_access(u, body.cid, "editor")
-    run = await agent().start_terminal(body.cid, u, body.server, body.command, body.why, body.preview, body.session_id)
+    if not body.require_signature:
+        owner_only(u)
+    run = await agent().start_terminal(body.cid, u, body.server, body.command, body.why, body.preview, body.session_id,
+                                       body.require_signature)
     return {"run_id": run.id}
 
 
@@ -811,12 +815,16 @@ class LocalTerminalIn(BaseModel):
     timeout_seconds: int = Field(120, ge=1, le=3600)
     wait: bool = True
     why: str = Field("", max_length=500)
+    require_signature: bool = False
 
 
 @app.post("/api/terminal/local/exec")
 async def local_terminal_exec(body: LocalTerminalIn, u: dict = Me):
     await conv_access(u, body.cid, "editor")
-    run = await agent().start_local_terminal(body.cid, u, body.model_dump(exclude={"cid"}))
+    if not body.require_signature:
+        owner_only(u)
+    run = await agent().start_local_terminal(body.cid, u, body.model_dump(exclude={"cid", "require_signature"}),
+                                             body.require_signature)
     return {"run_id": run.id}
 
 

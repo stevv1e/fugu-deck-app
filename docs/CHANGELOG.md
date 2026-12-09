@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.6 / Space 0.25.6 / SSH Gateway — 9 декабря 2026
+
+- Windows получил постоянную ConPTY PowerShell/cmd с `xterm.js`, сохранением cwd и scrollback; SSH Gateway поддерживает persistent PTY с сохранением cwd между командами.
+- Ручной ввод владельца больше не ждёт подтверждения и подписи каждой команды. В настройках терминала можно вернуть **«Подпись ручных команд»**; команды, сгенерированные моделью, по-прежнему требуют подписи и не могут подменить origin.
+- В минимальный Windows PATH добавлен системный OpenSSH, поэтому `ssh`/`ssh.exe` распознаётся PowerShell. Уменьшены задержка опроса локального вывода и лишние перерисовки терминала.
+- Проверки: backend 173 passed, mobile 92 passed / 5 skipped, Windows 29 passed, Go race/vet, TypeScript, lint и web export. Реальные ConPTY/OpenSSH и persistent SSH на опубликованных клиентах требуют device-приёмки.
+
+[Release 0.25.6](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.6) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.6/Fugu-Deck-Android-0.25.6-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.6/Fugu-Deck-Setup-0.25.6.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.6/SHA256SUMS.txt)
+
 ## 0.25.5 / Space 0.25.5 — 1 декабря 2026
 
 - Чат на Android и Windows переведён на перевёрнутый виртуализированный список: последние сообщения находятся на offset `0`, поэтому открытие и потоковый ответ не требуют приблизительного `scrollToEnd` по строкам переменной высоты.

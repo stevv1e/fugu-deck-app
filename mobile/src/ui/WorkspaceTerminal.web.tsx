@@ -8,12 +8,14 @@ import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
 import type { RunEvent } from "@/core/types";
 import { prefs } from "@/platform/storage";
+import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { useLoad } from "@/state/hooks";
 import { Btn, Card, Chip, Empty, errText, Field, Loading, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
 export function WorkspaceTerminal({ api, cid, compact = false }: { api: DeckApi; cid: string; compact?: boolean }) {
   const { p } = useTheme();
+  const deviceTerminal = useDeviceTerminal();
   const servers = useLoad(useCallback(() => api.terminalServers(cid), [api, cid]));
   const [server, setServer] = useState("");
   const [why, setWhy] = useState("");
@@ -59,6 +61,7 @@ export function WorkspaceTerminal({ api, cid, compact = false }: { api: DeckApi;
     input.current = { value: "", cursor: 0, historyIndex: -1 };
     void api.terminalExec({
       cid, server: effectiveServer, command, why: why.trim(), preview: preview.trim() || undefined, session_id: session.current.id,
+      require_signature: deviceTerminal.policy.manualSignature,
     }).then((result) => {
       setRunId(result.run_id);
       stream.current = api.followRun(result.run_id, (event: RunEvent) => {
@@ -85,7 +88,7 @@ export function WorkspaceTerminal({ api, cid, compact = false }: { api: DeckApi;
       setError(errText(cause));
       termRef.current?.write(`\r\n${promptRef.current()}`);
     });
-  }, [api, cid, effectiveServer, preview, why]);
+  }, [api, cid, deviceTerminal.policy.manualSignature, effectiveServer, preview, why]);
 
   useEffect(() => { executeRef.current = execute; }, [execute]);
 

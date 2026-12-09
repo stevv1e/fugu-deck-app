@@ -44,8 +44,8 @@ async def terminal_devices(ctx, _args):
 
 
 @tool("terminal_exec", "Выполнить команду на Windows (PowerShell/cmd через ConPTY) или Android (app-private sh). "
-      "Сначала вызови terminal_devices. Чтение может идти без подтверждения; изменения и опасные команды всегда требуют "
-      "подписи владельца, которая связывает команду, устройство и рабочую папку. Для фона используй wait=false.",
+      "Сначала вызови terminal_devices. Для команд модели чтение может идти без подтверждения; изменения и опасные команды "
+      "всегда требуют подписи владельца, которая связывает команду, устройство и рабочую папку. Для фона используй wait=false.",
       obj(EXEC_PROPERTIES, ["device_id", "command"]), risk=exec_risk, group="terminal", title="Команда на этом устройстве",
       signed_risks=("write", "dangerous"))
 async def terminal_exec(ctx, args):
@@ -53,8 +53,11 @@ async def terminal_exec(ctx, args):
     args = validate(args)
     args["conversation_id"] = ctx.conversation_id
     risk = command_risk(args["command"])
+    state = getattr(ctx.run, "state", {})
+    manual = state.get("manual_terminal") is True
+    require_approval = not manual or state.get("manual_signature") is True
     job = await broker(ctx).create(ctx.user, args, run_id=ctx.run_id,
-                                   origin="manual" if args.get("manual") else "agent",
+                                   origin="manual" if manual else "agent", require_approval=require_approval,
                                    approval=ctx.approval_jws if risk != "read" else "", approval_args=signed_args)
     if not args["wait"]:
         return job

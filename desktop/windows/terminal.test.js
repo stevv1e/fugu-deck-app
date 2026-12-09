@@ -102,10 +102,19 @@ test("output cap never grows without limit", () => {
   assert.equal(job.truncated, true);
 });
 
-test("clean environment has a fixed minimal PATH", () => {
+test("clean environment has a fixed minimal PATH including OpenSSH", () => {
   const env = cleanEnvironment("C:\\Work");
   assert.ok(!Object.keys(env).some((key) => /TOKEN|SECRET|API/i.test(key)));
   assert.equal(env.TEMP, path.join("C:\\Work", ".tmp"));
+  assert.ok(env.PATH.split(";").includes(path.join("C:\\Windows", "System32", "OpenSSH")));
+});
+
+test("only an explicitly enabled unsigned manual command bypasses proof", () => {
+  const { root, sender, manager } = fixture();
+  assert.throws(() => manager.start(sender, request(root, { command: "New-Item x", origin: "manual" })), /подпись/);
+  assert.equal(manager.start(sender, request(root, {
+    command: "New-Item x", origin: "manual", allow_unsigned_manual: true,
+  })).status, "running");
 });
 
 test("interactive session reuses one ConPTY and submits only the typed Enter", () => {

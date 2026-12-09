@@ -49,3 +49,24 @@ async def test_manual_terminal_run(client, monkeypatch):
     assert run.events[2]["result"]["exit_code"] == 0
     listed = client.get("/api/workspace/runs").json()
     assert any(item["run_id"] == run.id and item["terminal"] for item in listed)
+
+
+async def test_ssh_origin_comes_from_run_state_not_tool_arguments(monkeypatch):
+    from types import SimpleNamespace
+    from app.tools import ssh_tools
+    from app.tools.registry import ToolContext
+
+    calls = []
+
+    async def fake_call(path, body, timeout=30):
+        calls.append(body)
+        return 200, {"result": {"stdout": "ok", "stderr": "", "exit_code": 0}}
+
+    monkeypatch.setattr(ssh_tools, "_call", fake_call)
+    args = {"server": "srv", "command": "uptime", "origin": "agent"}
+    manual = ToolContext("", None, None, {}, run=SimpleNamespace(state={"manual_terminal": True, "manual_signature": False}))
+    await ssh_tools.ssh_exec(manual, args)
+    agent = ToolContext("", None, None, {}, run=SimpleNamespace(state={}))
+    await ssh_tools.ssh_exec(agent, args)
+    assert calls[0]["origin"] == "manual"
+    assert "origin" not in calls[1]

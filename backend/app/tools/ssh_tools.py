@@ -110,6 +110,9 @@ async def ssh_servers(ctx, a):
       risk=_risk, group="ssh", title="Команда на сервере")
 async def ssh_exec(ctx, a):
     body = {"agent": ctx.agent_id, "server": a["server"], "command": a["command"]}
+    state = getattr(ctx.run, "state", {})
+    if state.get("manual_terminal") is True and state.get("manual_signature") is not True:
+        body["origin"] = "manual"
     jws = getattr(ctx, "approval_jws", "")
     if jws:
         body["jws"] = jws

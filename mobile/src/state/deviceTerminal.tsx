@@ -10,7 +10,7 @@ import { prefs } from "@/platform/storage";
 
 import { useServers } from "./servers";
 
-type Policy = { mode: TerminalMode; root: string; allowlist: string[] };
+type Policy = { mode: TerminalMode; root: string; allowlist: string[]; manualSignature: boolean };
 type DeviceTerminalContext = {
   supported: boolean;
   online: boolean;
@@ -47,11 +47,17 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
   const [online, setOnline] = useState(false);
   const [jobs, setJobs] = useState<DeviceTerminalJob[]>([]);
   const [error, setError] = useState("");
-  const [policy, setPolicy] = useState<Policy>({ mode: "read", root: "", allowlist: [] });
+  const [policy, setPolicy] = useState<Policy>({ mode: "read", root: "", allowlist: [], manualSignature: false });
   const apiRef = useRef<DeckApi | null>(null);
+  const policyRef = useRef(policy);
 
   const patchJob = useCallback((job: DeviceTerminalJob) => {
-    setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)].slice(0, 100));
+    setJobs((current) => {
+      const previous = current.find((item) => item.id === job.id);
+      if (previous && previous.status === job.status && previous.output === job.output && previous.error === job.error &&
+        previous.exit_code === job.exit_code && previous.truncated === job.truncated) return current;
+      return [job, ...current.filter((item) => item.id !== job.id)].slice(0, 100);
+    });
   }, []);
 
   useEffect(() => {
@@ -73,7 +79,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
       let offset = 0;
       let lastSent = 0;
       try {
-        await startLocalTerminal(job);
+        await startLocalTerminal(job, !policyRef.current.manualSignature);
         if (!alive) return;
         patchJob({ ...job, status: "running" });
         while (alive) {
@@ -91,7 +97,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
           }
           patchJob({ ...job, status: local.status, output, error: local.error || "", exit_code: local.exit_code, truncated: local.truncated });
           if (done) return;
-          await sleep(400);
+          await sleep(100);
         }
       } catch (cause) {
         await stopLocalTerminal(job.id).catch(() => {});
@@ -115,10 +121,12 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
         apiRef.current = currentApi;
         const deviceId = currentApi.s.deviceId;
         const key = `fd:terminal-policy:${sid}:${deviceId}`;
-        const saved = await prefs.get<Policy>(key, { mode: "read", root: "", allowlist: [] });
+        const stored = await prefs.get<Partial<Policy>>(key, {});
+        const saved: Policy = { mode: "read", root: "", allowlist: [], manualSignature: false, ...stored };
         if (!alive) return;
+        policyRef.current = saved;
         setPolicy(saved);
-        let caps = await configureLocalTerminal(deviceId, saved.mode, saved.allowlist, saved.root || undefined);
+        let caps = await configureLocalTerminal(deviceId, saved.mode, saved.allowlist, saved.root || undefined, saved.manualSignature);
         if (!alive) return;
         setCapabilities(caps);
         let wasActive = true;
@@ -166,7 +174,8 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
     const currentApi = apiRef.current;
     if (!currentApi) throw new Error("Пространство ещё не подключено");
     const next = { ...policy, ...value };
-    const caps = await configureLocalTerminal(currentApi.s.deviceId, next.mode, next.allowlist, next.root || undefined);
+    const caps = await configureLocalTerminal(currentApi.s.deviceId, next.mode, next.allowlist, next.root || undefined, next.manualSignature);
+    policyRef.current = next;
     setPolicy(next);
     setCapabilities(caps);
     await prefs.set(`fd:terminal-policy:${sid}:${currentApi.s.deviceId}`, next);
