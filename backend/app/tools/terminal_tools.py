@@ -80,7 +80,8 @@ async def terminal_stop(ctx, args):
     return await broker(ctx).cancel(ctx.user["id"], args["job_id"])
 
 
-@tool("terminal_jobs", "Журнал локальных команд владельца: статус, устройство, cwd, код выхода и ограниченный вывод.",
+@tool("terminal_jobs", "Общий журнал ручных и agent-driven локальных команд, включая активную открытую SSH-сессию владельца. "
+      "При вопросе о текущем терминале вызови сначала этот инструмент, затем terminal_read по running job_id.",
       obj({"device_id": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}}),
       group="terminal", title="Журнал локального терминала")
 async def terminal_jobs(ctx, args):

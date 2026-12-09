@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from app.agent import SYSTEM_PROMPT, UNIVERSAL_PROMPT
 from app.device_terminal import DeviceTerminalBroker, DeviceTerminalError
 from app.db import Database
 from app.terminal_policy import command_risk
@@ -226,3 +227,30 @@ async def test_manual_terminal_uses_device_policy_not_agent_acl(client):
         if run:
             agent.runs.pop(run.id, None)
         await main.db().delete_agent("files-only")
+
+
+async def test_open_manual_ssh_session_is_visible_in_shared_jobs(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        job = await broker.create(user(), args(command="ssh root@201.18.222.71", wait=False), run_id="manual-run",
+                                  origin="manual", approval="", require_approval=False)
+        assert (await poll(broker))["job"]["id"] == job["id"]
+        await broker.result(user(), "d-windows", job["id"], {
+            "output": "OpenSSH_for_Windows_9.5p2\r\nroot@srv-mlys-1:~#", "done": False,
+        })
+        jobs = await broker.jobs("owner", "d-windows")
+        assert jobs[0]["id"] == job["id"]
+        assert jobs[0]["status"] == "running" and jobs[0]["origin"] == "manual"
+        assert jobs[0]["command"] == "ssh root@201.18.222.71"
+        current = await broker.get("owner", job["id"])
+        assert "srv-mlys-1" in current["output"]
+    finally:
+        await db.close()
+
+
+def test_agent_prompts_check_open_terminal_before_ssh_gateway():
+    for prompt in (SYSTEM_PROMPT, UNIVERSAL_PROMPT):
+        assert "terminal_jobs" in prompt
+        assert "SSH Gateway" in prompt
+        assert "terminal_read" in prompt
