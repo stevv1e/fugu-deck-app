@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { argsHash } from "../src/core/crypto";
-import { terminalCommandRisk, terminalJobAllowed, type DeviceTerminalJob } from "../src/core/terminal";
+import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, type DeviceTerminalJob } from "../src/core/terminal";
 
 const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
 
@@ -55,4 +55,11 @@ test("unsigned manual mode is local opt-in and never covers agent commands", () 
   assert.equal(terminalJobAllowed(manual, "d-windows", true).risk, "write");
   const agent = { ...manual, origin: "agent" as const };
   assert.throws(() => terminalJobAllowed(agent, "d-windows", true), /Подпись/);
+});
+
+test("interactive SSH gets a longer session timeout without changing ordinary commands", () => {
+  assert.equal(terminalCommandTimeout("ssh user@example.test"), 3600);
+  assert.equal(terminalCommandTimeout("  SSH.EXE -V  "), 3600);
+  assert.equal(terminalCommandTimeout("Get-Location"), 120);
+  assert.equal(terminalCommandTimeout("Write-Output ssh"), 120);
 });

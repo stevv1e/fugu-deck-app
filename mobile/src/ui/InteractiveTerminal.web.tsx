@@ -6,7 +6,7 @@ import { View } from "react-native";
 
 import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
-import { terminalCommandRisk, type TerminalRisk } from "@/core/terminal";
+import { terminalCommandRisk, terminalCommandTimeout, type TerminalRisk } from "@/core/terminal";
 import type { RunEvent } from "@/core/types";
 import {
   cancelInteractiveTerminal,
@@ -119,7 +119,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         await submitInteractiveTerminal(command);
         const result = await api.localTerminalExec({
           cid, device_id: caps.device_id, command, cwd: cwd.current, shell,
-          timeout_seconds: 120, why: "Интерактивная команда пользователя",
+          timeout_seconds: terminalCommandTimeout(command), why: "Интерактивная команда пользователя",
           require_signature: manualSignature.current,
         });
         runId = result.run_id;
@@ -176,7 +176,10 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         void cancel();
         return;
       }
-      if (active) return;
+      if (active) {
+        if (data) void writeInteractiveTerminal(data).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+        return;
+      }
       if (data === "\r" || data === "\n") {
         void execute();
         return;

@@ -299,6 +299,12 @@ class WindowsTerminal {
       else session.pty.write("\x03");
       return;
     }
+    if (session.current && session.current.status === "running") {
+      session.awaiting = "";
+      session.editing = false;
+      if (data) session.pty.write(data);
+      return;
+    }
     const filtered = data.replace(/[\r\n]/g, "");
     if (filtered) {
       session.editing = true;

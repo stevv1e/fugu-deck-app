@@ -184,3 +184,22 @@ test("cmd starts through K with a hidden static readiness marker", () => {
   spawned[0].pty.data(`\x1b]633;D;0;${root}\x07`);
   assert.equal(manager.read(sender, "job-123456").status, "done");
 });
+
+test("interactive SSH forwards host key and password input only while its job is running", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  manager.sessionSubmit(sender, "ssh user@example.test");
+  manager.start(sender, request(root, { command: "ssh user@example.test", origin: "manual", allow_unsigned_manual: true }));
+  spawned[0].pty.writes.length = 0;
+  manager.sessionInput(sender, "yes\r");
+  manager.sessionInput(sender, "secret-password\r");
+  assert.deepEqual(spawned[0].pty.writes, ["yes\r", "secret-password\r"]);
+  assert.equal(spawned.length, 1);
+  assert.equal(manager.jobs(sender).length, 1);
+  const marker = `\x1b]633;D;0;${Buffer.from(root, "utf8").toString("base64")}\x07`;
+  spawned[0].pty.data(marker);
+  assert.equal(manager.read(sender, "job-123456").status, "done");
+  manager.sessionInput(sender, "New-Item should-not-run\r");
+  assert.equal(spawned[0].pty.writes.at(-1), "New-Item should-not-run");
+  assert.equal(manager.jobs(sender).length, 1);
+});

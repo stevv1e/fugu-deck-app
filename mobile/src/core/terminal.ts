@@ -81,3 +81,7 @@ export function terminalJobAllowed(job: DeviceTerminalJob, deviceId: string, all
 }
 
 export const terminalActive = (status: TerminalStatus) => status === "queued" || status === "running";
+
+export function terminalCommandTimeout(command: string): number {
+  return /^ssh(?:\.exe)?(?:\s|$)/i.test(command.trim()) ? 3600 : 120;
+}

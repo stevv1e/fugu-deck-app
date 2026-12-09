@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.7 — 9 декабря 2026
+
+- Исправлен ввод в уже запущенном Windows-процессе: ответы `yes/no`, пароль SSH, Enter и другие клавиши передаются в тот же ConPTY вместо игнорирования до таймаута.
+- После завершения процесса ввод снова требует отдельный job; подмена origin и обход подписи модели не добавлены. Ctrl+C по-прежнему останавливает активную команду.
+- Интерактивный `ssh`/`ssh.exe` получает таймаут 3600 секунд вместо 120; обычные команды сохраняют прежний лимит.
+- Проверки: mobile 93 passed / 5 skipped, Windows 30 passed, TypeScript, профильный lint и web export. Реальные host key/password/exit на опубликованном EXE требуют device-приёмки. Space остаётся 0.25.6 — серверный rollout не требуется.
+
+[Release 0.25.7](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.7) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.7/Fugu-Deck-Android-0.25.7-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.7/Fugu-Deck-Setup-0.25.7.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.7/SHA256SUMS.txt)
+
 ## 0.25.6 / Space 0.25.6 / SSH Gateway — 9 декабря 2026
 
 - **Client 1.0 preview** опубликован как opt-in: универсальный чат, dynamic capabilities, новые Windows/Android оболочки, Run Center и панели результатов. Прежний интерфейс остаётся по умолчанию; Space получил SQLite schema v35. Полное feature parity и device acceptance нового UI ещё не завершены.
