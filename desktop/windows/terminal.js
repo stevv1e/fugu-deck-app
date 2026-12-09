@@ -4,6 +4,7 @@ const { execFile } = require("node:child_process");
 
 const MAX_OUTPUT = 512 * 1024;
 const MODES = new Set(["read", "workspace", "allowlist", "extended"]);
+const PROMPT_MARKER = "\x1b]633;D;";
 const READ_COMMAND = /^(?:pwd|cd|ls|dir|cat|type|head|tail|grep|find|findstr|echo|printf|stat|wc|date|whoami|hostname|uname|which|where|ps|df|du|ipconfig|systeminfo|env|printenv|Get-Location|Get-ChildItem|Get-Content|Get-Process|Get-Service|Get-ComputerInfo|Select-String|Test-Path|Resolve-Path|git\s+(?:status|diff|log|show|branch|remote|rev-parse))(?:\s|$)/i;
 const DANGER_COMMAND = /(?:^|[\s;|&])(?:rm|del|erase|rmdir|rd|format|mkfs(?:\.[\w-]+)?|shutdown|reboot|diskpart|bcdedit|takeown|icacls|Remove-Item|Remove-AppxPackage|Stop-Computer|Restart-Computer|Stop-Process|Clear-Disk|Initialize-Disk|Set-ExecutionPolicy|reg\s+(?:add|delete)|net\s+(?:user|localgroup)|cipher\s+\/w)(?:\s|$)|git\s+(?:reset\s+--hard|clean\s+-[^\r\n]*f|push\s+[^\r\n]*--force)/i;
 const COMPOSITION = /(?:>>?|&&|\|\||;|`\s*\r?\n|\|\s*(?:Out-File|Set-Content|Add-Content|Tee-Object)\b)/i;
@@ -44,6 +45,14 @@ function checked(event) {
   return event.sender;
 }
 
+function stripAnsi(value) {
+  return String(value)
+    .replace(/\x1b\]633;D;-?\d+;[^\x07]*\x07/g, "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\r/g, "");
+}
+
 class WindowsTerminal {
   constructor(documents, options = {}) {
     this.documents = documents;
@@ -57,11 +66,14 @@ class WindowsTerminal {
     if (!value) {
       const root = path.join(this.documents(), "Fugu Deck");
       fs.mkdirSync(root, { recursive: true });
-      value = { root, mode: "read", allowlist: [], deviceId: "", jobs: new Map() };
+      value = { root, mode: "read", allowlist: [], deviceId: "", jobs: new Map(), interactive: null };
       this.sessions.set(sender.id, value);
       sender.once("destroyed", () => {
         const current = this.sessions.get(sender.id);
-        if (current) for (const job of current.jobs.values()) if (job.status === "running") this.stop(sender, job.id);
+        if (current) {
+          if (current.interactive) this.sessionClose(sender);
+          for (const job of current.jobs.values()) if (job.status === "running") this.stop(sender, job.id);
+        }
         this.sessions.delete(sender.id);
       });
     }
@@ -88,8 +100,7 @@ class WindowsTerminal {
     return { platform: "windows", shells: ["powershell", "cmd"], mode: state.mode, root: state.root, device_id: state.deviceId };
   }
 
-  start(sender, req) {
-    const state = this.config(sender);
+  validateStart(state, req) {
     if (!req || typeof req.id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(req.id) || state.jobs.has(req.id)) throw new Error("Некорректный ID команды");
     if (req.device_id !== state.deviceId || !state.deviceId) throw new Error("Команда предназначена другому устройству");
     if ([...state.jobs.values()].filter((job) => job.status === "running").length >= 20) throw new Error("Локальная очередь заполнена");
@@ -106,17 +117,26 @@ class WindowsTerminal {
     const cwd = path.resolve(req.cwd || state.root);
     if (state.mode !== "extended" && !inside(state.root, cwd)) throw new Error("Рабочая папка выходит за разрешённый корень");
     if (!fs.statSync(cwd).isDirectory()) throw new Error("Рабочая папка не найдена");
+    return { command, risk, cwd };
+  }
+
+  start(sender, req) {
+    const state = this.config(sender);
+    const { command, risk, cwd } = this.validateStart(state, req);
+    const timeout = Math.max(1, Math.min(Number(req.timeout_seconds) || 120, 3600));
+    const job = {
+      id: req.id, command, cwd, shell: req.shell, risk, status: "running", output: "", error: "", exit_code: null,
+      truncated: false, started_at: Date.now() / 1000, finished_at: null, pty: null, timer: null, interactive: null,
+    };
+    state.jobs.set(req.id, job);
+    if (state.interactive && state.interactive.shell === req.shell && !state.interactive.closed) {
+      return this.startInteractiveJob(sender, state.interactive, job, timeout);
+    }
     const env = cleanEnvironment(state.root);
     fs.mkdirSync(env.TEMP, { recursive: true });
     const spawn = this.spawnPty || require("node-pty").spawn;
     const executable = req.shell === "cmd" ? env.COMSPEC : path.join(env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const args = req.shell === "cmd" ? ["/D", "/S", "/C", command] : ["-NoLogo", "-NoProfile", "-Command", command];
-    const timeout = Math.max(1, Math.min(Number(req.timeout_seconds) || 120, 3600));
-    const job = {
-      id: req.id, command, cwd, shell: req.shell, risk, status: "running", output: "", error: "", exit_code: null,
-      truncated: false, started_at: Date.now() / 1000, finished_at: null, pty: null, timer: null,
-    };
-    state.jobs.set(req.id, job);
     try {
       job.pty = spawn(executable, args, { name: "fugu-terminal", cwd, env, useConpty: true, cols: 120, rows: 32 });
       job.pty.onData((data) => this.append(job, data));
@@ -141,6 +161,187 @@ class WindowsTerminal {
       job.finished_at = Date.now() / 1000;
       return this.publicJob(job);
     }
+  }
+
+  sessionStart(sender, req = {}) {
+    const state = this.config(sender);
+    const shell = req.shell || "powershell";
+    if (!["powershell", "cmd"].includes(shell)) throw new Error("Shell не поддерживается Windows");
+    if (req.device_id && req.device_id !== state.deviceId) throw new Error("Сессия предназначена другому устройству");
+    if (state.interactive && !state.interactive.closed && state.interactive.shell === shell && state.interactive.deviceId === state.deviceId) {
+      return { shell, cwd: state.interactive.cwd, ready: state.interactive.ready, snapshot: state.interactive.output };
+    }
+    if (state.interactive) this.sessionClose(sender);
+    const env = cleanEnvironment(state.root);
+    fs.mkdirSync(env.TEMP, { recursive: true });
+    const spawn = this.spawnPty || require("node-pty").spawn;
+    const executable = shell === "cmd" ? env.COMSPEC : path.join(env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const args = shell === "cmd" ? ["/D", "/V"] : ["-NoLogo", "-NoProfile"];
+    const session = {
+      shell, deviceId: state.deviceId, cwd: state.root, pty: null, current: null, awaiting: "", ready: false, closed: false,
+      buffer: "", filter: "", output: "", editing: false, cols: 120, rows: 32,
+    };
+    try {
+      session.pty = spawn(executable, args, { name: "xterm-256color", cwd: state.root, env, useConpty: true, cols: 120, rows: 32 });
+      state.interactive = session;
+      session.pty.onData((data) => this.interactiveData(sender, session, data));
+      session.pty.onExit(({ exitCode }) => {
+        session.closed = true;
+        if (session.current && session.current.status === "running") {
+          session.current.status = "error";
+          session.current.error = "Интерактивная сессия завершена";
+          session.current.exit_code = exitCode;
+          session.current.finished_at = Date.now() / 1000;
+          if (session.current.timer) clearTimeout(session.current.timer);
+          session.current = null;
+        }
+        if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "exit", exit_code: exitCode });
+      });
+      if (shell === "powershell") {
+        session.pty.write('function global:prompt { $code = if ($?) { 0 } elseif ($null -eq $global:LASTEXITCODE) { 1 } else { $global:LASTEXITCODE }; $raw = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path)); "$([char]27)]633;D;$code;$raw$([char]7)PS $executionContext.SessionState.Path.CurrentLocation> " }\r');
+      } else {
+        session.pty.write("prompt $E]633;D;!ERRORLEVEL!;$P$G\r");
+      }
+      return { shell, cwd: session.cwd, ready: false, snapshot: "" };
+    } catch (error) {
+      session.closed = true;
+      state.interactive = null;
+      throw error;
+    }
+  }
+
+  startInteractiveJob(sender, session, job, timeout) {
+    if (session.current) throw new Error("Дождитесь завершения текущей команды в интерактивной сессии");
+    session.current = job;
+    job.interactive = session;
+    job.pty = session.pty;
+    const typed = session.awaiting && session.awaiting === job.command;
+    session.awaiting = "";
+    if (!typed && session.editing) session.pty.write("\x03");
+    session.editing = false;
+    if (!typed && session.cwd !== job.cwd) {
+      const quoted = job.cwd.replace(/'/g, "''");
+      session.pty.write(session.shell === "powershell" ? `Set-Location -LiteralPath '${quoted}'\r` : `cd /D "${job.cwd}"\r`);
+    }
+    session.pty.write(typed ? "\r" : `${job.command}\r`);
+    job.timer = setTimeout(() => {
+      if (job.status !== "running") return;
+      job.status = "timeout";
+      job.error = "Команда остановлена по таймауту";
+      this.kill(job);
+    }, timeout * 1000);
+    job.timer.unref?.();
+    return this.publicJob(job);
+  }
+
+  interactiveData(sender, session, data) {
+    const job = session.current;
+    let rest = session.filter + String(data);
+    let output = "";
+    while (rest) {
+      const start = rest.indexOf(PROMPT_MARKER);
+      if (start < 0) {
+        let keep = 0;
+        for (let size = Math.min(PROMPT_MARKER.length - 1, rest.length); size > 0; size -= 1) {
+          if (PROMPT_MARKER.startsWith(rest.slice(-size))) { keep = size; break; }
+        }
+        output += rest.slice(0, rest.length - keep);
+        session.filter = keep ? rest.slice(-keep) : "";
+        break;
+      }
+      output += rest.slice(0, start);
+      const end = rest.indexOf("\x07", start);
+      if (end < 0) {
+        session.filter = rest.slice(start);
+        break;
+      }
+      const marker = rest.slice(start, end + 1);
+      const match = /^\x1b\]633;D;(-?\d+);([^\x07]*)\x07$/.exec(marker);
+      if (match) this.interactivePrompt(sender, session, Number(match[1]), match[2]);
+      rest = rest.slice(end + 1);
+      session.filter = "";
+    }
+    if (!output) return;
+    session.output = (session.output + output).slice(-MAX_OUTPUT);
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: output, cwd: session.cwd });
+    if (job) this.append(job, stripAnsi(output));
+  }
+
+  interactivePrompt(sender, session, exitCode, rawCwd) {
+    try {
+      session.cwd = session.shell === "powershell" ? Buffer.from(rawCwd, "base64").toString("utf8") : rawCwd;
+    } catch {}
+    session.ready = true;
+    session.editing = false;
+    const job = session.current;
+    if (job && job.status === "running") {
+      job.status = exitCode === 0 ? "done" : "error";
+      job.exit_code = exitCode;
+      job.finished_at = Date.now() / 1000;
+      if (job.timer) clearTimeout(job.timer);
+      session.current = null;
+    }
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "prompt", cwd: session.cwd, status: job?.status || "ready", exit_code: exitCode });
+  }
+
+  sessionInput(sender, value) {
+    const session = this.config(sender).interactive;
+    if (!session || session.closed) throw new Error("Интерактивная сессия не запущена");
+    const data = String(value || "");
+    if (data.includes("\0")) throw new Error("NUL ввод запрещён");
+    if (data.includes("\x03")) {
+      session.awaiting = "";
+      session.editing = false;
+      if (session.current) this.stop(sender, session.current.id);
+      else session.pty.write("\x03");
+      return;
+    }
+    const filtered = data.replace(/[\r\n]/g, "");
+    if (filtered) {
+      session.editing = true;
+      session.pty.write(filtered);
+    }
+  }
+
+  sessionSubmit(sender, command) {
+    const session = this.config(sender).interactive;
+    if (!session || session.closed) throw new Error("Интерактивная сессия не запущена");
+    if (session.current) throw new Error("Дождитесь завершения текущей команды");
+    session.awaiting = String(command || "").trim();
+    session.editing = false;
+  }
+
+  sessionCancel(sender) {
+    const session = this.config(sender).interactive;
+    if (!session || session.closed) return;
+    session.awaiting = "";
+    session.editing = false;
+    session.pty.write("\x03");
+  }
+
+  sessionResize(sender, cols, rows) {
+    const session = this.config(sender).interactive;
+    if (!session || session.closed) return;
+    session.cols = Math.max(20, Math.min(Number(cols) || 120, 300));
+    session.rows = Math.max(5, Math.min(Number(rows) || 32, 120));
+    session.pty.resize(session.cols, session.rows);
+  }
+
+  sessionClose(sender) {
+    const state = this.config(sender);
+    const session = state.interactive;
+    if (!session) return;
+    session.closed = true;
+    if (session.current && session.current.status === "running") {
+      session.current.status = "cancelled";
+      session.current.error = "Сессия закрыта";
+      session.current.finished_at = Date.now() / 1000;
+      if (session.current.timer) clearTimeout(session.current.timer);
+      session.current = null;
+    }
+    if (session.pty?.pid) this.killTree(session.pty.pid);
+    try { session.pty?.kill(); } catch {}
+    state.interactive = null;
   }
 
   append(job, data) {
@@ -171,14 +372,20 @@ class WindowsTerminal {
   }
 
   kill(job) {
-    if (job.pty?.pid) this.killTree(job.pty.pid);
-    try { job.pty?.kill(); } catch {}
+    if (job.interactive) {
+      if (job.interactive.current === job) job.interactive.current = null;
+      job.interactive.awaiting = "";
+      try { job.interactive.pty.write("\x03"); } catch {}
+    } else {
+      if (job.pty?.pid) this.killTree(job.pty.pid);
+      try { job.pty?.kill(); } catch {}
+    }
     if (job.timer) clearTimeout(job.timer);
     job.finished_at = Date.now() / 1000;
   }
 
   publicJob(job) {
-    const { pty, timer, ...out } = job;
+    const { pty, timer, interactive, ...out } = job;
     return { ...out, output: undefined };
   }
 }
@@ -191,6 +398,12 @@ function registerTerminal(ipcMain, documents, dialog) {
   ipcMain.handle("terminal:read", (event, id, offset) => manager.read(checked(event), id, offset));
   ipcMain.handle("terminal:stop", (event, id) => manager.stop(checked(event), id));
   ipcMain.handle("terminal:jobs", (event) => manager.jobs(checked(event)));
+  ipcMain.handle("terminal:session:start", (event, value) => manager.sessionStart(checked(event), value));
+  ipcMain.handle("terminal:session:input", (event, value) => manager.sessionInput(checked(event), value));
+  ipcMain.handle("terminal:session:submit", (event, value) => manager.sessionSubmit(checked(event), value));
+  ipcMain.handle("terminal:session:cancel", (event) => manager.sessionCancel(checked(event)));
+  ipcMain.handle("terminal:session:resize", (event, cols, rows) => manager.sessionResize(checked(event), cols, rows));
+  ipcMain.handle("terminal:session:close", (event) => manager.sessionClose(checked(event)));
   ipcMain.handle("terminal:choose-root", async (event) => {
     checked(event);
     const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
@@ -199,4 +412,4 @@ function registerTerminal(ipcMain, documents, dialog) {
   return manager;
 }
 
-module.exports = { WindowsTerminal, cleanEnvironment, commandRisk, inside, registerTerminal };
+module.exports = { WindowsTerminal, cleanEnvironment, commandRisk, inside, registerTerminal, stripAnsi };

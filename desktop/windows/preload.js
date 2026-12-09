@@ -38,6 +38,17 @@ contextBridge.exposeInMainWorld("fuguDesktop", {
   terminalRead: (id, offset) => ipcRenderer.invoke("terminal:read", id, offset),
   terminalStop: (id) => ipcRenderer.invoke("terminal:stop", id),
   terminalJobs: () => ipcRenderer.invoke("terminal:jobs"),
+  terminalSessionStart: (value) => ipcRenderer.invoke("terminal:session:start", value),
+  terminalSessionInput: (value) => ipcRenderer.invoke("terminal:session:input", value),
+  terminalSessionSubmit: (value) => ipcRenderer.invoke("terminal:session:submit", value),
+  terminalSessionCancel: () => ipcRenderer.invoke("terminal:session:cancel"),
+  terminalSessionResize: (cols, rows) => ipcRenderer.invoke("terminal:session:resize", cols, rows),
+  terminalSessionClose: () => ipcRenderer.invoke("terminal:session:close"),
+  onTerminalSession: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on("terminal:session:event", listener);
+    return () => ipcRenderer.removeListener("terminal:session:event", listener);
+  },
   request: (req) => ipcRenderer.invoke("net:request", req),
   stream: (id, req) => ipcRenderer.send("net:stream", id, req),
   closeStream: (id) => ipcRenderer.send("net:stream:close", id),

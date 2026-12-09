@@ -6,7 +6,9 @@ import { argsHash } from "@/core/crypto";
 import { terminalActive, terminalCommandRisk, type DeviceTerminalJob, type TerminalMode } from "@/core/terminal";
 import type { RunEvent } from "@/core/types";
 import { prefs } from "@/platform/storage";
+import { interactiveTerminalSupported } from "@/platform/terminal";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
+import { InteractiveTerminal } from "@/ui/InteractiveTerminal";
 import { Btn, Card, Chip, Empty, errText, Field, IconBtn, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
@@ -50,6 +52,7 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
   const stream = useRef<{ close(): void } | null>(null);
   const outputScroll = useRef<ScrollView>(null);
   const caps = terminal.capabilities;
+  const interactive = interactiveTerminalSupported() && caps?.platform === "windows";
   const effectiveShell = caps?.shells.includes(shell as never) ? shell : caps?.shells[0] || "";
   const effectiveCwd = cwd || caps?.root || "";
   const allowlistText = allowlist ?? terminal.policy.allowlist.join("\n");
@@ -201,7 +204,8 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
       {commandOptions}
       {journal}
       {historyCard}
-    </ScrollView> : <>
+    </ScrollView> : interactive && effectiveShell ? <InteractiveTerminal key={effectiveShell} api={api} cid={cid} shell={effectiveShell as "powershell" | "cmd"}
+      onShellChange={setShell} onCwdChange={setCwd} compact={compact} /> : <>
       <ScrollView ref={outputScroll} style={{ flex: 1, minHeight: compact ? 100 : 300, borderWidth: 1, borderColor: p.line, borderRadius: 8, backgroundColor: p.bg }}
         contentContainerStyle={{ padding: 12, flexGrow: 1, gap: 13 }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => outputScroll.current?.scrollToEnd({ animated: false })}>

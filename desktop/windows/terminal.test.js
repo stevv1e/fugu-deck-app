@@ -8,12 +8,12 @@ const { WindowsTerminal, cleanEnvironment, commandRisk, inside } = require("./te
 
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-terminal-"));
-  const sender = { id: 1, once() {} };
+  const sender = { id: 1, once() {}, send() {} };
   const spawned = [];
   const manager = new WindowsTerminal(() => root, {
     ...options,
     spawnPty(file, args, opts) {
-      const pty = { pid: 123, data: null, exit: null, killed: false, onData(cb) { this.data = cb; }, onExit(cb) { this.exit = cb; }, kill() { this.killed = true; } };
+      const pty = { pid: 123, data: null, exit: null, killed: false, writes: [], onData(cb) { this.data = cb; }, onExit(cb) { this.exit = cb; }, write(value) { this.writes.push(value); }, resize() {}, kill() { this.killed = true; } };
       spawned.push({ file, args, opts, pty });
       return pty;
     },
@@ -106,4 +106,57 @@ test("clean environment has a fixed minimal PATH", () => {
   const env = cleanEnvironment("C:\\Work");
   assert.ok(!Object.keys(env).some((key) => /TOKEN|SECRET|API/i.test(key)));
   assert.equal(env.TEMP, path.join("C:\\Work", ".tmp"));
+});
+
+test("interactive session reuses one ConPTY and submits only the typed Enter", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  assert.equal(spawned.length, 1);
+  assert.deepEqual(spawned[0].args, ["-NoLogo", "-NoProfile"]);
+  assert.equal(spawned[0].opts.useConpty, true);
+  manager.sessionInput(sender, "Get-Location\rRemove-Item x\n");
+  assert.equal(spawned[0].pty.writes.at(-1), "Get-LocationRemove-Item x");
+  manager.sessionSubmit(sender, "Get-Location");
+  manager.start(sender, request(root));
+  assert.equal(spawned[0].pty.writes.at(-1), "\r");
+  assert.equal(spawned.length, 1);
+});
+
+test("interactive prompt completes the current job and tracks cwd across split markers", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  manager.sessionSubmit(sender, "Get-Location");
+  manager.start(sender, request(root));
+  spawned[0].pty.data("hello\r\n");
+  const marker = `\x1b]633;D;0;${Buffer.from(root, "utf8").toString("base64")}\x07`;
+  spawned[0].pty.data(marker.slice(0, 9));
+  spawned[0].pty.data(marker.slice(9));
+  const job = manager.read(sender, "job-123456");
+  assert.equal(job.status, "done");
+  assert.equal(job.exit_code, 0);
+  assert.match(job.output, /hello/);
+  assert.equal(manager.jobs(sender).length, 1);
+  const restored = manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  assert.match(restored.snapshot, /hello/);
+  assert.equal(spawned.length, 1);
+});
+
+test("interactive stop sends Ctrl+C without killing the persistent shell", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  manager.sessionSubmit(sender, "Get-Location");
+  manager.start(sender, request(root));
+  manager.stop(sender, "job-123456");
+  assert.equal(manager.read(sender, "job-123456").status, "cancelled");
+  assert.equal(spawned[0].pty.killed, false);
+  assert.equal(spawned[0].pty.writes.at(-1), "\x03");
+});
+
+test("agent commands enter the same session without impersonating typed input", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  manager.start(sender, request(root));
+  assert.equal(spawned[0].pty.writes.at(-1), "Get-Location\r");
+  manager.sessionClose(sender);
+  assert.equal(spawned[0].pty.killed, true);
 });

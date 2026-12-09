@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import type { DeckApi } from "@/core/api";
 import type { DeviceTerminalJob, TerminalCapabilities, TerminalMode } from "@/core/terminal";
 import { terminalActive } from "@/core/terminal";
-import { chooseLocalTerminalRoot, configureLocalTerminal, localTerminalSupported, readLocalTerminal, startLocalTerminal, stopLocalTerminal } from "@/platform/terminal";
+import { chooseLocalTerminalRoot, closeInteractiveTerminal, configureLocalTerminal, localTerminalSupported, readLocalTerminal, startLocalTerminal, stopLocalTerminal } from "@/platform/terminal";
 import { prefs } from "@/platform/storage";
 
 import { useServers } from "./servers";
@@ -158,6 +158,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
       const currentApi = apiRef.current;
       if (currentApi) stopAll(currentApi);
       else for (const id of running.keys()) void stopLocalTerminal(id).catch(() => {});
+      void closeInteractiveTerminal().catch(() => {});
     };
   }, [openApi, patchJob, ready, sid, supported]);
 

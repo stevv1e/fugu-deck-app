@@ -15,6 +15,14 @@ export type LocalTerminalRead = {
   truncated?: boolean;
 };
 
+export type InteractiveTerminalEvent = {
+  type: "data" | "prompt" | "exit";
+  data?: string;
+  cwd?: string;
+  status?: string;
+  exit_code?: number;
+};
+
 type DesktopTerminal = {
   terminalCapabilities(): Promise<TerminalCapabilities>;
   terminalConfigure(value: { deviceId: string; mode: TerminalMode; allowlist: string[]; root?: string }): Promise<TerminalCapabilities>;
@@ -23,6 +31,13 @@ type DesktopTerminal = {
   terminalRead(id: string, offset: number): Promise<LocalTerminalRead>;
   terminalStop(id: string): Promise<unknown>;
   terminalJobs(): Promise<unknown[]>;
+  terminalSessionStart(value: { shell: "powershell" | "cmd"; device_id: string }): Promise<{ shell: string; cwd: string; ready: boolean; snapshot?: string }>;
+  terminalSessionInput(value: string): Promise<void>;
+  terminalSessionSubmit(value: string): Promise<void>;
+  terminalSessionCancel(): Promise<void>;
+  terminalSessionResize(cols: number, rows: number): Promise<void>;
+  terminalSessionClose(): Promise<void>;
+  onTerminalSession(callback: (event: InteractiveTerminalEvent) => void): () => void;
 };
 
 const desktop = () => (globalThis as typeof globalThis & { fuguDesktop?: Partial<DesktopTerminal> }).fuguDesktop;
@@ -30,6 +45,12 @@ const desktop = () => (globalThis as typeof globalThis & { fuguDesktop?: Partial
 export function localTerminalSupported(): boolean {
   if (Platform.OS === "android") return !!(FdSecure?.terminalConfigure && FdSecure.terminalStart && FdSecure.terminalRead && FdSecure.terminalStop);
   return Platform.OS === "web" && !!(desktop()?.terminalConfigure && desktop()?.terminalExec && desktop()?.terminalRead && desktop()?.terminalStop);
+}
+
+export function interactiveTerminalSupported(): boolean {
+  const bridge = desktop();
+  return Platform.OS === "web" && !!(bridge?.terminalSessionStart && bridge.terminalSessionInput && bridge.terminalSessionSubmit &&
+    bridge.terminalSessionResize && bridge.terminalSessionClose && bridge.onTerminalSession);
 }
 
 export async function configureLocalTerminal(deviceId: string, mode: TerminalMode, allowlist: string[], root?: string): Promise<TerminalCapabilities> {
@@ -83,4 +104,40 @@ export async function stopLocalTerminal(id: string): Promise<void> {
     return;
   }
   await desktop()?.terminalStop?.(id);
+}
+
+export async function startInteractiveTerminal(shell: "powershell" | "cmd", deviceId: string): Promise<{ shell: string; cwd: string; ready: boolean; snapshot?: string }> {
+  const bridge = desktop();
+  if (!bridge?.terminalSessionStart) throw new Error("Интерактивный терминал доступен только в новом приложении Windows");
+  return bridge.terminalSessionStart({ shell, device_id: deviceId });
+}
+
+export async function writeInteractiveTerminal(value: string): Promise<void> {
+  const bridge = desktop();
+  if (!bridge?.terminalSessionInput) throw new Error("Интерактивный терминал недоступен");
+  await bridge.terminalSessionInput(value);
+}
+
+export async function submitInteractiveTerminal(value: string): Promise<void> {
+  const bridge = desktop();
+  if (!bridge?.terminalSessionSubmit) throw new Error("Интерактивный терминал недоступен");
+  await bridge.terminalSessionSubmit(value);
+}
+
+export async function cancelInteractiveTerminal(): Promise<void> {
+  await desktop()?.terminalSessionCancel?.();
+}
+
+export async function resizeInteractiveTerminal(cols: number, rows: number): Promise<void> {
+  await desktop()?.terminalSessionResize?.(cols, rows);
+}
+
+export async function closeInteractiveTerminal(): Promise<void> {
+  await desktop()?.terminalSessionClose?.();
+}
+
+export function onInteractiveTerminal(callback: (event: InteractiveTerminalEvent) => void): () => void {
+  const bridge = desktop();
+  if (!bridge?.onTerminalSession) throw new Error("Интерактивный терминал недоступен");
+  return bridge.onTerminalSession(callback);
 }
