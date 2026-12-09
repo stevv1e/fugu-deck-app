@@ -8,11 +8,13 @@ import { Btn, Empty, Loading, Notice, Row, Screen, Txt } from "@/ui/kit";
 import { DeviceTerminal } from "@/ui/DeviceTerminal";
 import { SectionHeading } from "@/ui/SectionHeading";
 import { Tabs } from "@/ui/Tabs";
+import { useDesktopLayout } from "@/ui/useDesktopLayout";
 import { WorkspaceTerminal } from "@/ui/WorkspaceTerminal";
 
 export default function DeviceTerminalScreen() {
   const { sid, cid: requestedCid, kind } = useLocalSearchParams<{ sid: string; cid?: string; kind?: string }>();
   const { get } = useServers();
+  const desktop = useDesktopLayout();
   const rec = get(sid);
   const { api, error: apiError } = useApi(sid);
   const [creating, setCreating] = useState(false);
@@ -28,6 +30,7 @@ export default function DeviceTerminalScreen() {
   }, [api, projects.data]));
   const effectiveCid = conversations.data?.some((chat) => chat.id === requestedCid) ? requestedCid! : conversations.data?.[0]?.id || "";
   const terminalKind = kind === "ssh" ? "ssh" : "device";
+  const fixedConsole = desktop && terminalKind === "device" && !!effectiveCid;
 
   if (!rec) return <Redirect href="/" />;
   if (!rec.device) return <Redirect href={`/s/${sid}/login`} />;
@@ -47,27 +50,29 @@ export default function DeviceTerminalScreen() {
   };
 
   return (
-    <Screen title="Терминал" back>
-      <SectionHeading eyebrow={rec.name} title="Устройство и SSH" text="Полноэкранный доступ к существующему локальному shell и SSH Gateway. Ручной и агентский запуск используют один журнал и одни подтверждения." />
-      {apiError || actionError ? <Notice text={(apiError || actionError)!} /> : null}
-      <Tabs items={[{ id: "device", title: "Это устройство" }, { id: "ssh", title: "SSH" }]} value={terminalKind}
-        onChange={(next) => router.setParams({ kind: next })} label="Тип терминала" />
-      {conversations.data?.length ? (
-        <View>
-          <Txt kind="label">чат для прав и журнала</Txt>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 8 }}>
-            {conversations.data.map((chat) => <Btn key={chat.id} small kind={chat.id === effectiveCid ? "primary" : "ghost"}
-              title={`${chat.projectName}: ${chat.title}`} onPress={() => router.setParams({ cid: chat.id })} />)}
-          </ScrollView>
-        </View>
-      ) : null}
-      {!projects.data || !conversations.data ? <Loading text="Загружаем чаты и разрешения…" /> : null}
-      {api && effectiveCid && terminalKind === "device" ? <DeviceTerminal key={effectiveCid} api={api} cid={effectiveCid} /> : null}
-      {api && effectiveCid && terminalKind === "ssh" ? <WorkspaceTerminal key={effectiveCid} api={api} cid={effectiveCid} /> : null}
-      {projects.data && conversations.data && !effectiveCid ? <Empty title="Нужен рабочий чат" text="Чат связывает команду с правами агента, подтверждениями и общим журналом.">
-        <Btn title="Создать универсальный чат" onPress={() => void createChat()} busy={creating} />
-      </Empty> : null}
-      {effectiveCid ? <Row><Btn small kind="ghost" title="Открыть исходный чат" onPress={() => router.push(`/s/${sid}/c/${effectiveCid}`)} style={{ flex: 1 }} /></Row> : null}
+    <Screen title="Терминал" back scroll={!fixedConsole}>
+      <View style={fixedConsole ? { flex: 1, minHeight: 0, width: "100%", maxWidth: 1380, alignSelf: "center", padding: 20, gap: 12 } : { gap: 14 }}>
+        {!desktop ? <SectionHeading eyebrow={rec.name} title="Устройство и SSH" text="Полноэкранный доступ к существующему локальному shell и SSH Gateway. Ручной и агентский запуск используют один журнал и одни подтверждения." /> : null}
+        {apiError || actionError ? <Notice text={(apiError || actionError)!} /> : null}
+        <Tabs items={[{ id: "device", title: "Это устройство" }, { id: "ssh", title: "SSH" }]} value={terminalKind}
+          onChange={(next) => router.setParams({ kind: next })} label="Тип терминала" />
+        {conversations.data?.length ? (
+          <View>
+            <Txt kind="label">чат для журнала и подтверждений</Txt>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 8 }}>
+              {conversations.data.map((chat) => <Btn key={chat.id} small kind={chat.id === effectiveCid ? "primary" : "ghost"}
+                title={`${chat.projectName}: ${chat.title}`} onPress={() => router.setParams({ cid: chat.id })} />)}
+            </ScrollView>
+          </View>
+        ) : null}
+        {!projects.data || !conversations.data ? <Loading text="Загружаем чаты и разрешения…" /> : null}
+        {api && effectiveCid && terminalKind === "device" ? <DeviceTerminal key={effectiveCid} api={api} cid={effectiveCid} /> : null}
+        {api && effectiveCid && terminalKind === "ssh" ? <WorkspaceTerminal key={effectiveCid} api={api} cid={effectiveCid} /> : null}
+        {projects.data && conversations.data && !effectiveCid ? <Empty title="Нужен рабочий чат" text="Чат связывает команду с подтверждениями и общим журналом.">
+          <Btn title="Создать универсальный чат" onPress={() => void createChat()} busy={creating} />
+        </Empty> : null}
+        {effectiveCid ? <Row><Btn small kind="ghost" title="Открыть исходный чат" onPress={() => router.push(`/s/${sid}/c/${effectiveCid}`)} style={{ flex: 1 }} /></Row> : null}
+      </View>
     </Screen>
   );
 }

@@ -176,3 +176,40 @@ async def test_http_device_channel_requires_real_signature_in_none_mode(client):
         if not task.done():
             task.cancel()
         agent.runs.pop(run.id, None)
+
+
+async def test_manual_terminal_uses_device_policy_not_agent_acl(client):
+    from app.agent import Run
+    from tests.test_api_extra import login
+    from tests.test_devices import main
+
+    login(client)
+    owner_id = client.get("/api/config").json()["me"]["id"]
+    owner = await main.db().get_user(owner_id)
+    cid = client.post("/api/projects/general/conversations", json={"mode": "universal"}).json()["id"]
+    await main.db().put_agent("files-only", name="Files only", model="", instructions="", tools=["files"], skills=[])
+    await main.db().update_conversation(cid, agent_id="files-only")
+    agent = main.agent()
+    device_id = "d-manual-terminal"
+    await agent.device_terminal.poll(owner, device_id, {"platform": "windows", "shells": ["powershell"]}, 0)
+    arguments = {"device_id": device_id, "command": "Get-Location", "cwd": "", "shell": "powershell",
+                 "timeout_seconds": 10, "wait": False, "manual": True}
+    run = None
+    try:
+        manual_args = {key: value for key, value in arguments.items() if key != "manual"}
+        run = await agent.start_local_terminal(cid, owner, manual_args)
+        await run.task
+        assert run.state["manual_terminal"] is True and run.status == "done"
+        result = next(event["result"] for event in run.events if event["type"] == "terminal_result")
+        assert result["status"] == "queued" and result["origin"] == "manual"
+
+        spoofed = Run(id="agent-cannot-spoof-manual", conversation_id=cid, model="sakana:x", project_id="general", user=owner,
+                      agent={"id": "files-only", "name": "Files only", "tools": ["files"]})
+        blocked = json.loads(await agent._exec_tool(spoofed, {"id": "spoofed-call", "function": {
+            "name": "terminal_exec", "arguments": json.dumps(arguments),
+        }}))
+        assert "недоступен" in blocked["error"]
+    finally:
+        if run:
+            agent.runs.pop(run.id, None)
+        await main.db().delete_agent("files-only")

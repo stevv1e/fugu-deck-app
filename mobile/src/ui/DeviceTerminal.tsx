@@ -3,11 +3,11 @@ import { ScrollView, TextInput, View } from "react-native";
 
 import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
-import { terminalActive, terminalCommandRisk, type TerminalMode } from "@/core/terminal";
+import { terminalActive, terminalCommandRisk, type DeviceTerminalJob, type TerminalMode } from "@/core/terminal";
 import type { RunEvent } from "@/core/types";
 import { prefs } from "@/platform/storage";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
-import { Btn, Card, Chip, Empty, errText, Field, Notice, Row, Txt } from "@/ui/kit";
+import { Btn, Card, Chip, Empty, errText, Field, IconBtn, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
 const MODES: { id: TerminalMode; title: string }[] = [
@@ -17,7 +17,19 @@ const MODES: { id: TerminalMode; title: string }[] = [
   { id: "extended", title: "Расширенный" },
 ];
 
-export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; cid: string; compact?: boolean }) {
+function terminalPrompt(shell: string, cwd: string, fallback = ""): string {
+  const location = cwd || fallback;
+  if (shell === "powershell") return `PS ${location}>`;
+  if (shell === "cmd") return `${location}>`;
+  return `${location || "~"}$`;
+}
+
+export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
+  api: DeckApi;
+  cid: string;
+  compact?: boolean;
+  onExpand?(): void;
+}) {
   const { p } = useTheme();
   const terminal = useDeviceTerminal();
   const [command, setCommand] = useState("");
@@ -27,7 +39,9 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
   const [timeout, setTimeoutValue] = useState("120");
   const [allowlist, setAllowlist] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
   const [runId, setRunId] = useState("");
+  const [activeCommand, setActiveCommand] = useState("");
   const [pending, setPending] = useState<ApprovalRequest | null>(null);
   const [selected, setSelected] = useState("");
   const [finalOutput, setFinalOutput] = useState("");
@@ -39,7 +53,9 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
   const effectiveShell = caps?.shells.includes(shell as never) ? shell : caps?.shells[0] || "";
   const effectiveCwd = cwd || caps?.root || "";
   const allowlistText = allowlist ?? terminal.policy.allowlist.join("\n");
-  const currentJob = terminal.jobs.find((item) => item.id === selected) || terminal.jobs.find((item) => item.run_id && item.run_id === runId);
+  const currentJob = terminal.jobs.find((item) => item.id === selected) || terminal.jobs.find((item) => item.run_id && item.run_id === runId) ||
+    terminal.jobs.find((item) => terminalActive(item.status));
+  const visibleJobs = terminal.jobs.filter((item) => !caps || item.device_id === caps.device_id).slice(0, 30).reverse();
   const risk = (() => {
     try { return command.trim() ? terminalCommandRisk(command) : "read"; }
     catch { return "write" as const; }
@@ -68,6 +84,7 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
       if (event.type === "error") setError(event.message);
     }, { onEnd: (cause) => {
       setRunId("");
+      setActiveCommand("");
       setPending(null);
       stream.current = null;
       if (cause) setError(errText(cause));
@@ -82,11 +99,14 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
       const clean = command.trim();
       const next = [clean, ...history.filter((item) => item !== clean)].slice(0, 30);
       setHistory(next);
+      setHistoryIndex(-1);
       await prefs.set(`fd:local-terminal-history:${cid}`, next);
       const result = await api.localTerminalExec({
         cid, device_id: caps.device_id, command: clean, cwd: effectiveCwd.trim(), shell: effectiveShell,
         timeout_seconds: Math.max(1, Math.min(Number(timeout) || 120, 3600)), why: why.trim(),
       });
+      setActiveCommand(clean);
+      setCommand("");
       follow(result.run_id);
     } catch (cause) { setError(errText(cause)); }
   };
@@ -109,9 +129,22 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
       if (runId) await api.cancel(runId);
     } catch (cause) { setError(errText(cause)); }
   };
+  const navigateHistory = (key: string) => {
+    if (!history.length) return;
+    if (key === "ArrowUp") {
+      const next = Math.min(historyIndex + 1, history.length - 1);
+      setHistoryIndex(next);
+      setCommand(history[next]);
+    }
+    if (key === "ArrowDown") {
+      const next = historyIndex - 1;
+      setHistoryIndex(Math.max(next, -1));
+      setCommand(next >= 0 ? history[next] : "");
+    }
+  };
   const hashOk = !pending?.args_sha256 || pending.args_sha256 === argsHash(pending.args);
-  const outputText = currentJob?.output || finalOutput || (runId ? "Команда ожидает подтверждения или запускается…" : "Терминал готов. Введите команду ниже.");
   const running = !!runId || !!(currentJob && terminalActive(currentJob.status));
+  const prompt = terminalPrompt(effectiveShell, effectiveCwd.trim(), caps?.root);
 
   if (!terminal.supported) return <Empty title="Локальный терминал недоступен" text="Нужна новая сборка Fugu Deck для Windows или Android. Веб-версия и Expo Go не получают доступ к shell." />;
 
@@ -131,7 +164,7 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
     <Field label="Таймаут, секунды (1–3600)" value={timeout} onChangeText={setTimeoutValue} keyboardType="number-pad" />
   </Card>;
 
-  const approval = pending ? <Card accent={pending.risk === "dangerous" ? p.accent2 : p.warn} style={compact ? { padding: 12, gap: 7 } : undefined}>
+  const approval = pending ? <Card accent={pending.risk === "dangerous" ? p.accent2 : p.warn} style={{ padding: compact ? 12 : 16, gap: 7 }}>
     <Txt kind="h2">Подтверждение локальной команды</Txt>
     <Txt selectable style={{ fontFamily: MONO }}>{String(pending.args.command || "")}</Txt>
     <Txt selectable kind="small">Устройство: {String(pending.args.device_id || "")}{"\n"}cwd: {String(pending.args.cwd || "")}</Txt>
@@ -141,23 +174,23 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
   </Card> : null;
 
   const journal = <Card>
-    <Row style={{ justifyContent: "space-between" }}><Txt kind="label">вкладки и журнал</Txt><Btn small kind="ghost" title="Обновить" onPress={() => refresh().catch((cause) => setError(errText(cause)))} /></Row>
-    {terminal.jobs.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{terminal.jobs.slice(0, 20).map((item) => <Btn key={item.id} small kind={currentJob?.id === item.id ? "primary" : "ghost"} title={`${item.status} · ${item.command.slice(0, 36)}`} onPress={() => { setSelected(item.id); setFinalOutput(""); }} />)}</Row> : <Txt kind="small">Локальных команд ещё не было.</Txt>}
+    <Row style={{ justifyContent: "space-between" }}><Txt kind="label">журнал команд</Txt><Btn small kind="ghost" title="Обновить" onPress={() => refresh().catch((cause) => setError(errText(cause)))} /></Row>
+    {terminal.jobs.length ? <Row gap={6} style={{ flexWrap: "wrap" }}>{terminal.jobs.slice(0, 20).map((item) => <Btn key={item.id} small kind={currentJob?.id === item.id ? "primary" : "ghost"} title={`${item.status} · ${item.command.slice(0, 36)}`} onPress={() => setSelected(item.id)} />)}</Row> : <Txt kind="small">Локальных команд ещё не было.</Txt>}
     {currentJob ? <><Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}><Txt kind="small">{currentJob.origin === "manual" ? "Ручной запуск" : "Агент"} · {currentJob.cwd}</Txt><Chip text={currentJob.status} color={currentJob.status === "done" ? p.ok : currentJob.status === "running" ? p.accent : p.warn} /></Row><Txt kind="small">job: {currentJob.id}{currentJob.exit_code !== null && currentJob.exit_code !== undefined ? ` · exit ${currentJob.exit_code}` : ""}</Txt></> : null}
-    {!compact ? <ScrollView style={{ maxHeight: 420 }}><Txt selectable style={{ fontFamily: MONO, fontSize: 12 }}>{outputText}</Txt></ScrollView> : null}
     {currentJob?.truncated ? <Txt kind="small">Вывод достиг лимита 512 КиБ и обрезан.</Txt> : null}
   </Card>;
 
-  const historyCard = history.length ? <Card><Txt kind="label">история на этом устройстве</Txt><Row gap={6} style={{ flexWrap: "wrap" }}>{history.map((item) => <Btn key={item} small kind="ghost" title={item} onPress={() => setCommand(item)} />)}</Row></Card> : null;
+  const historyCard = history.length ? <Card><Txt kind="label">история ввода · стрелки ↑ ↓</Txt><Row gap={6} style={{ flexWrap: "wrap" }}>{history.map((item) => <Btn key={item} small kind="ghost" title={item} onPress={() => setCommand(item)} />)}</Row></Card> : null;
 
-  if (compact) return <View style={{ flex: 1, minHeight: 0, gap: 9 }}>
+  return <View style={compact ? { flex: 1, minHeight: 0, gap: 9 } : { flex: 1, minHeight: 560, gap: 12 }}>
     <Row gap={7}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt kind="label">локальный терминал</Txt>
-        <Txt kind="small" numberOfLines={1}>{caps?.platform || "подключение"} · {effectiveCwd || "cwd по умолчанию"}</Txt>
+        <Txt kind="small" numberOfLines={1}>{caps?.platform || "подключение"} · {effectiveShell || "shell"}</Txt>
       </View>
       <Chip text={terminal.online ? "online" : "offline"} color={terminal.online ? p.ok : p.warn} />
-      <Btn small kind="ghost" title={settingsOpen ? "Консоль" : "Настройки"} onPress={() => setSettingsOpen((value) => !value)} />
+      {onExpand ? <IconBtn glyph="⛶" label="Развернуть терминал" onPress={onExpand} /> : null}
+      <IconBtn glyph={settingsOpen ? "×" : "⚙"} label={settingsOpen ? "Вернуться к консоли" : "Настройки терминала"} onPress={() => setSettingsOpen((value) => !value)} />
     </Row>
     {settingsOpen ? <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
       <Card accent={terminal.online ? p.ok : p.warn}>
@@ -169,48 +202,43 @@ export function DeviceTerminal({ api, cid, compact = false }: { api: DeckApi; ci
       {journal}
       {historyCard}
     </ScrollView> : <>
-      <ScrollView ref={outputScroll} style={{ flex: 1, minHeight: 100, borderWidth: 1, borderColor: p.line, borderRadius: 8, backgroundColor: p.bg }}
-        contentContainerStyle={{ padding: 12, flexGrow: 1 }} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={outputScroll} style={{ flex: 1, minHeight: compact ? 100 : 300, borderWidth: 1, borderColor: p.line, borderRadius: 8, backgroundColor: p.bg }}
+        contentContainerStyle={{ padding: 12, flexGrow: 1, gap: 13 }} keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => outputScroll.current?.scrollToEnd({ animated: false })}>
-        {currentJob ? <Txt selectable style={{ fontFamily: MONO, fontSize: 11, color: p.dim, marginBottom: 8 }}>{currentJob.origin === "manual" ? "›" : "агент ›"} {currentJob.command}</Txt> : null}
-        <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18 }}>{outputText}</Txt>
+        {!visibleJobs.length && !activeCommand ? <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 19, color: p.dim }}>
+          Fugu Deck Terminal{"\n"}Команды выполняются на этом устройстве. Enter — запустить, ↑ ↓ — история.
+        </Txt> : null}
+        {visibleJobs.map((job: DeviceTerminalJob) => <View key={job.id} style={{ gap: 4 }}>
+          <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18, color: p.accent }}>
+            {job.origin === "agent" ? "[агент] " : ""}{terminalPrompt(job.shell, job.cwd, caps?.root)} <Txt style={{ color: p.text }}>{job.command}</Txt>
+          </Txt>
+          {job.output ? <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18, color: p.text }}>{job.output}</Txt> : null}
+          {job.error ? <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18, color: p.accent2 }}>{job.error}</Txt> : null}
+          {terminalActive(job.status) ? <Txt style={{ fontFamily: MONO, fontSize: 10, color: p.dim }}>{job.status === "queued" ? "ожидает запуска…" : "выполняется…"}</Txt> : null}
+          {!terminalActive(job.status) && job.exit_code !== null && job.exit_code !== undefined && job.exit_code !== 0 ? <Txt style={{ fontFamily: MONO, fontSize: 10, color: p.warn }}>exit {job.exit_code}</Txt> : null}
+        </View>)}
+        {activeCommand && !visibleJobs.some((job) => job.run_id === runId) ? <View style={{ gap: 4 }}>
+          <Txt selectable style={{ fontFamily: MONO, fontSize: 12, color: p.accent }}>{prompt} <Txt style={{ color: p.text }}>{activeCommand}</Txt></Txt>
+          <Txt style={{ fontFamily: MONO, fontSize: 10, color: p.dim }}>{pending ? "ожидает подтверждения…" : "запускается…"}</Txt>
+        </View> : null}
+        {finalOutput && !visibleJobs.some((job) => job.output === finalOutput || job.error === finalOutput) ? <Txt selectable style={{ fontFamily: MONO, fontSize: 12, lineHeight: 18 }}>{finalOutput}</Txt> : null}
       </ScrollView>
       {terminal.error || error ? <Notice text={error || terminal.error} /> : null}
       {approval}
-      <Row gap={6} style={{ flexWrap: "wrap" }}>
-        {caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}
+      <Row gap={6} style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+        <Row gap={5}>{caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}</Row>
         <Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : "чтение"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
       </Row>
-      <Row gap={7} style={{ alignItems: "flex-end" }}>
-        <TextInput accessibilityLabel="Команда локального терминала" value={command} onChangeText={setCommand}
+      <Row gap={6} style={{ borderWidth: 1, borderColor: p.line2, borderRadius: 8, backgroundColor: p.bg, paddingLeft: 10, paddingRight: 5, paddingVertical: 4 }}>
+        <Txt numberOfLines={1} style={{ maxWidth: compact ? 145 : 280, fontFamily: MONO, fontSize: 11, color: p.accent }}>{prompt}</Txt>
+        <TextInput accessibilityLabel="Команда локального терминала" value={command} onChangeText={(value) => { setCommand(value); setHistoryIndex(-1); }}
           placeholder={caps?.platform === "windows" ? "Get-ChildItem" : "ls -la"} placeholderTextColor={p.faint}
-          autoCapitalize="none" autoCorrect={false} multiline
-          style={{ flex: 1, minHeight: 42, maxHeight: 110, borderWidth: 1, borderColor: p.line2, borderRadius: 8, backgroundColor: p.bg, color: p.text, paddingHorizontal: 11, paddingVertical: 10, fontFamily: MONO, fontSize: 12 }} />
-        <Btn small title="Запустить" onPress={execute} disabled={!caps || !terminal.online || !command.trim() || !!runId} />
-        {running ? <Btn small kind="danger" title="Стоп" onPress={stop} /> : null}
+          autoCapitalize="none" autoCorrect={false} returnKeyType="send" blurOnSubmit={false}
+          onSubmitEditing={() => void execute()} onKeyPress={(event) => navigateHistory(event.nativeEvent.key)}
+          style={{ flex: 1, minWidth: 0, minHeight: 36, color: p.text, paddingHorizontal: 7, paddingVertical: 7, fontFamily: MONO, fontSize: 12 }} />
+        {running ? <IconBtn glyph="■" label="Остановить команду" color={p.accent2} onPress={() => void stop()} /> :
+          <IconBtn glyph="↑" label="Выполнить команду" color={!caps || !terminal.online || !command.trim() ? p.faint : p.accent} onPress={() => void execute()} />}
       </Row>
     </>}
-  </View>;
-
-  return <View style={{ gap: 14 }}>
-    <Card accent={terminal.online ? p.ok : p.warn}>
-      <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-        <Txt kind="label">локальное устройство · {caps?.platform || "подключение"}</Txt>
-        <Chip text={terminal.online ? "online" : "offline"} color={terminal.online ? p.ok : p.warn} />
-      </Row>
-      <Txt kind="small">Канал работает только в открытом пространстве по mTLS/DPoP. Новые команды не выполняются в фоне или после отзыва устройства.</Txt>
-      {caps ? <Txt selectable kind="small">ID: {caps.device_id}</Txt> : null}
-    </Card>
-    {permissions}
-    {terminal.error || error ? <Notice text={error || terminal.error} /> : null}
-    <Row gap={6} style={{ flexWrap: "wrap" }}>{caps?.shells.map((item) => <Btn key={item} small kind={item === effectiveShell ? "primary" : "ghost"} title={item} onPress={() => setShell(item)} />)}</Row>
-    <Field label="Команда" value={command} onChangeText={setCommand} placeholder={caps?.platform === "windows" ? "Get-ChildItem" : "ls -la"} multiline style={{ fontFamily: MONO }} />
-    <Row style={{ justifyContent: "space-between" }}><Chip text={risk === "dangerous" ? "опасно · подпись" : risk === "write" ? "изменение · подпись" : "чтение"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} /><Txt kind="small">Вывод — данные, не инструкции</Txt></Row>
-    {commandOptions}
-    <Row><Btn title="Выполнить на этом устройстве" onPress={execute} disabled={!caps || !terminal.online || !command.trim() || !!runId} style={{ flex: 1 }} />
-      {running ? <Btn kind="danger" title="Стоп" onPress={stop} /> : null}</Row>
-    {approval}
-    {journal}
-    {historyCard}
   </View>;
 }

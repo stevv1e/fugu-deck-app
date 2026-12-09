@@ -893,7 +893,8 @@ class Agent:
         except json.JSONDecodeError as e:
             await run.emit("tool_end", call_id=call["id"], name=name, ok=False, error=f"bad json: {e}")
             return json.dumps({"error": f"Аргументы не являются корректным JSON: {e}"}, ensure_ascii=False)
-        if not tool or tool not in self.tools_for(run):
+        manual_terminal = name == "terminal_exec" and run.state.get("manual_terminal") is True and run.project_id != TALK_PROJECT
+        if not tool or (not manual_terminal and tool not in self.tools_for(run)):
             # модель могла вызвать инструмент, которого ей в этом режиме не давали (например, Git в «Общении»)
             return json.dumps({"error": f"Инструмент {name} здесь недоступен"}, ensure_ascii=False)
         previous = await self.db.run_tool(run.id, call["id"])
@@ -994,7 +995,8 @@ class Agent:
         run = Run(id=new_id(), conversation_id=cid, model="terminal", requested_model="terminal",
                   project_id=conv.get("project_id") or "", user=user, keys=keys,
                   git=self._git_for(keys, cid, user.get("id", "")),
-                  agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT), on_event=self._persist_event)
+                  agent=await self.db.get_agent(conv.get("agent_id") or DEFAULT_AGENT),
+                  state={"manual_terminal": True}, on_event=self._persist_event)
         args = {**args, "manual": True}
         self.runs[run.id] = run
         await self.db.save_run(run)

@@ -109,7 +109,7 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
         {!compactTerminal ? <Txt kind="small">Ручные команды и команды агента используют один защищённый job protocol и журнал.</Txt> : null}
         {data.project_id === "talk" ? <Empty title="Нужен рабочий чат" text="Legacy «Общение» сохраняет прежний запрет SSH и терминала. Новый Universal-чат получит отдельный контекст прав и журнала.">
           <Btn title="Создать Universal и открыть терминал" onPress={() => void createTerminalChat()} busy={creatingTerminalChat} />
-        </Empty> : terminalKind === "device" ? <DeviceTerminal api={api} cid={cid} compact /> : <WorkspaceTerminal api={api} cid={cid} />}
+        </Empty> : terminalKind === "device" ? <DeviceTerminal api={api} cid={cid} compact onExpand={() => router.push(`/s/${sid}/terminal?cid=${cid}&kind=device`)} /> : <WorkspaceTerminal api={api} cid={cid} />}
       </>
     ) : null}
     {api && data && tab === "log" ? <WorkspaceTasks api={api} sid={sid} /> : null}
