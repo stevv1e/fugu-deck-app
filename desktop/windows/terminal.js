@@ -21,6 +21,7 @@ function cleanEnvironment(root) {
   return {
     SystemRoot: systemRoot,
     WINDIR: systemRoot,
+    ProgramData: process.env.ProgramData || path.win32.join(path.win32.parse(systemRoot).root, "ProgramData"),
     COMSPEC: path.join(systemRoot, "System32", "cmd.exe"),
     PATH: [
       path.join(systemRoot, "System32"),

@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.25.7**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, работающим вводом в активный SSH-процесс, раздельными правилами подписи ручных команд и команд модели, HTTPS webhook с JSON object/string. Space **0.25.6** использует SQLite schema **v35**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.25.7 ещё не завершена.
+Актуально для **0.25.8**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, работающим вводом в активный SSH-процесс и восстановленным `ProgramData` для Microsoft OpenSSH, раздельными правилами подписи ручных команд и команд модели, HTTPS webhook с JSON object/string. Space **0.25.6** использует SQLite schema **v35**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.25.8 ещё не завершена.
 
 ## Документы
 

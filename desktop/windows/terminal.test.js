@@ -109,6 +109,24 @@ test("clean environment has a fixed minimal PATH including OpenSSH", () => {
   assert.ok(env.PATH.split(";").includes(path.join("C:\\Windows", "System32", "OpenSSH")));
 });
 
+test("OpenSSH receives ProgramData even when the parent environment is reduced", () => {
+  const previousRoot = process.env.SystemRoot;
+  const previousData = process.env.ProgramData;
+  delete process.env.SystemRoot;
+  delete process.env.ProgramData;
+  try {
+    const env = cleanEnvironment("C:\\Work");
+    assert.equal(env.ProgramData, "C:\\ProgramData");
+    assert.equal(env.SystemRoot, "C:\\Windows");
+    assert.equal(env.FUGU_TEST_SECRET, undefined);
+  } finally {
+    if (previousRoot === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = previousRoot;
+    if (previousData === undefined) delete process.env.ProgramData;
+    else process.env.ProgramData = previousData;
+  }
+});
+
 test("only an explicitly enabled unsigned manual command bypasses proof", () => {
   const { root, sender, manager } = fixture();
   assert.throws(() => manager.start(sender, request(root, { command: "New-Item x", origin: "manual" })), /подпись/);

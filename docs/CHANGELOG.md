@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.8 — 9 декабря 2026
+
+- Исправлен непосредственный запуск Microsoft OpenSSH в «Это устройство»: в минимальное окружение ConPTY добавлен стандартный `ProgramData`, который OpenSSH требует даже для `ssh -V` и вывода usage.
+- До исправления локальные команды `ssh`, `ssh root@…` и `ssh user@host` действительно создавались, но завершались примерно за 0,4 секунды с кодом 255 и пустым выводом; `ipconfig`, `pwd` и `Get-Command ssh` работали. Это подтверждено журналом production-задач и совпадает с независимо воспроизведённым Windows OpenSSH environment bug.
+- `ProgramData` вычисляется из системного диска либо берётся из существующего стандартного значения; остальные переменные окружения и секреты не наследуются. Интерактивный ввод host key/пароля из 0.25.7 сохранён.
+- Проверки: Windows 31 passed, включая отсутствие `ProgramData` в родительском environment. Реальные `ssh -V`, host key и подключения к двум узлам на опубликованном EXE требуют device-приёмки. Space остаётся 0.25.6.
+
+[Release 0.25.8](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.8) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.8/Fugu-Deck-Android-0.25.8-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.8/Fugu-Deck-Setup-0.25.8.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.8/SHA256SUMS.txt)
+
 ## 0.25.7 — 9 декабря 2026
 
 - Исправлен ввод в уже запущенном Windows-процессе: ответы `yes/no`, пароль SSH, Enter и другие клавиши передаются в тот же ConPTY вместо игнорирования до таймаута.
