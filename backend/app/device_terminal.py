@@ -118,6 +118,19 @@ class DeviceTerminalBroker:
         risk = command_risk(command)
         if require_approval and risk != "read" and not approval:
             raise DeviceTerminalError("Изменяющей или опасной команде нужна подпись владельца")
+        attach_job_id = str(args.get("attach_job_id") or "")
+        if attach_job_id:
+            if origin != "agent":
+                raise DeviceTerminalError("Прикрепление к существующей сессии доступно только командам агента")
+            if present["platform"] != "windows":
+                raise DeviceTerminalError("Прикрепление к SSH-сессии поддерживается только на Windows")
+            try:
+                parent = await self._owned(user["id"], device_id, attach_job_id)
+            except DeviceTerminalError as error:
+                raise DeviceTerminalError("Прикрепиться можно только к активной ручной SSH-сессии") from error
+            parent_command = str(parent.get("command") or "").strip().lower()
+            if parent["status"] != "running" or parent["origin"] != "manual" or not parent_command.startswith(("ssh ", "ssh.exe ")):
+                raise DeviceTerminalError("Прикрепиться можно только к активной ручной SSH-сессии")
         count = await self.db._one(
             "SELECT COUNT(*) n FROM device_terminal_jobs WHERE device_id=? AND status IN ('queued','running')", (device_id,)
         )
@@ -129,13 +142,14 @@ class DeviceTerminalBroker:
             "conversation_id": args.get("conversation_id") or "", "run_id": run_id,
             "command": command, "cwd": str(args.get("cwd") or ""), "shell": shell,
             "risk": risk, "timeout_seconds": int(args.get("timeout_seconds") or 120),
-            "status": "queued", "origin": origin, "args": json.dumps(approval_args if approval_args is not None else args, ensure_ascii=False),
+            "status": "queued", "origin": origin, "attach_job_id": attach_job_id,
+            "args": json.dumps(approval_args if approval_args is not None else args, ensure_ascii=False),
             "approval": approval, "created_at": now, "updated_at": now,
         }
         await self.db.conn.execute(
             """INSERT INTO device_terminal_jobs
-            (id,user_id,device_id,conversation_id,run_id,command,cwd,shell,risk,timeout_seconds,status,origin,args,approval,created_at,updated_at)
-            VALUES (:id,:user_id,:device_id,:conversation_id,:run_id,:command,:cwd,:shell,:risk,:timeout_seconds,:status,:origin,:args,:approval,:created_at,:updated_at)""",
+            (id,user_id,device_id,conversation_id,run_id,command,cwd,shell,risk,timeout_seconds,status,origin,attach_job_id,args,approval,created_at,updated_at)
+            VALUES (:id,:user_id,:device_id,:conversation_id,:run_id,:command,:cwd,:shell,:risk,:timeout_seconds,:status,:origin,:attach_job_id,:args,:approval,:created_at,:updated_at)""",
             record,
         )
         await self.db.conn.commit()
@@ -230,7 +244,7 @@ class DeviceTerminalBroker:
     def _job(row: dict, command: bool = False) -> dict:
         out = {k: row.get(k) for k in (
             "id", "device_id", "conversation_id", "run_id", "cwd", "shell", "risk", "timeout_seconds", "status",
-            "origin", "output", "error", "exit_code", "truncated", "created_at", "updated_at", "started_at", "finished_at",
+            "origin", "attach_job_id", "output", "error", "exit_code", "truncated", "created_at", "updated_at", "started_at", "finished_at",
         )}
         if command:
             out["command"] = row.get("command")

@@ -133,6 +133,7 @@ class WindowsTerminal {
     const timeout = Math.max(1, Math.min(Number(req.timeout_seconds) || 120, 3600));
     const job = {
       id: req.id, command, cwd, shell: req.shell, risk, status: "running", output: "", error: "", exit_code: null,
+      origin: req.origin || "agent", attach_job_id: String(req.attach_job_id || ""),
       truncated: false, started_at: Date.now() / 1000, finished_at: null, pty: null, timer: null, interactive: null,
     };
     state.jobs.set(req.id, job);
@@ -187,7 +188,7 @@ class WindowsTerminal {
       ? ["/D", "/V", "/K", "prompt $E]633;D;0;$P$G"]
       : ["-NoLogo", "-NoProfile", "-NoExit", "-Command", 'function global:prompt { $code = if ($?) { 0 } elseif ($null -eq $global:LASTEXITCODE) { 1 } else { $global:LASTEXITCODE }; $raw = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path)); "$([char]27)]633;D;$code;$raw$([char]7)PS $((Get-Location).Path)> " }'];
     const session = {
-      shell, deviceId: state.deviceId, cwd: state.root, pty: null, current: null, awaiting: "", ready: false, closed: false,
+      shell, deviceId: state.deviceId, cwd: state.root, pty: null, current: null, attached: null, awaiting: "", ready: false, closed: false,
       buffer: "", filter: "", output: "", editing: false, cols: 120, rows: 32,
     };
     try {
@@ -196,6 +197,14 @@ class WindowsTerminal {
       session.pty.onData((data) => this.interactiveData(sender, session, data));
       session.pty.onExit(({ exitCode }) => {
         session.closed = true;
+        if (session.attached && session.attached.status === "running") {
+          session.attached.status = "error";
+          session.attached.error = "Родительская SSH-сессия завершена";
+          session.attached.exit_code = exitCode;
+          session.attached.finished_at = Date.now() / 1000;
+          if (session.attached.timer) clearTimeout(session.attached.timer);
+          session.attached = null;
+        }
         if (session.current && session.current.status === "running") {
           session.current.status = "error";
           session.current.error = "Интерактивная сессия завершена";
@@ -215,7 +224,7 @@ class WindowsTerminal {
   }
 
   startInteractiveJob(sender, session, job, timeout) {
-    if (session.current) throw new Error("Дождитесь завершения текущей команды в интерактивной сессии");
+    if (session.current) return this.startAttachedJob(session, job, timeout);
     session.current = job;
     job.interactive = session;
     job.pty = session.pty;
@@ -238,8 +247,28 @@ class WindowsTerminal {
     return this.publicJob(job);
   }
 
+  startAttachedJob(session, job, timeout) {
+    const parent = session.current;
+    if (!parent || parent.id !== job.attach_job_id || parent.origin !== "manual" || job.origin !== "agent" ||
+      !/^ssh(?:\.exe)?\s/i.test(parent.command)) {
+      throw new Error("Прикрепиться можно только к активной ручной SSH-сессии");
+    }
+    session.attached = job;
+    job.interactive = session;
+    job.pty = session.pty;
+    session.pty.write(`${job.command}\n__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\\033]633;D;%s;%s;\\a' "$__fugu_rc" "$__fugu_cwd"\r`);
+    job.timer = setTimeout(() => {
+      if (job.status !== "running") return;
+      job.status = "timeout";
+      job.error = "Команда остановлена по таймауту";
+      this.kill(job);
+    }, timeout * 1000);
+    job.timer.unref?.();
+    return this.publicJob(job);
+  }
+
   interactiveData(sender, session, data) {
-    const job = session.current;
+    const job = session.attached || session.current;
     let rest = session.filter + String(data);
     let output = "";
     while (rest) {
@@ -272,20 +301,42 @@ class WindowsTerminal {
   }
 
   interactivePrompt(sender, session, exitCode, rawCwd) {
+    let decoded = rawCwd;
     try {
-      session.cwd = session.shell === "powershell" ? Buffer.from(rawCwd, "base64").toString("utf8") : rawCwd;
+      decoded = session.shell === "powershell" ? Buffer.from(rawCwd, "base64").toString("utf8") : rawCwd;
+      session.cwd = decoded;
     } catch {}
     session.ready = true;
     session.editing = false;
-    const job = session.current;
-    if (job && job.status === "running") {
-      job.status = exitCode === 0 ? "done" : "error";
-      job.exit_code = exitCode;
-      job.finished_at = Date.now() / 1000;
-      if (job.timer) clearTimeout(job.timer);
-      session.current = null;
+    const attached = session.attached;
+    const windowsCwd = /^[A-Za-z]:\\|^\\\\/.test(decoded);
+    if (attached && attached.status === "running" && !windowsCwd) {
+      attached.status = exitCode === 0 ? "done" : "error";
+      attached.exit_code = exitCode;
+      attached.finished_at = Date.now() / 1000;
+      if (attached.timer) clearTimeout(attached.timer);
+      session.attached = null;
+    } else {
+      if (attached && attached.status === "running") {
+        const gracefulExit = /^(?:exit|logout)$/i.test(attached.command.trim());
+        attached.status = gracefulExit && exitCode === 0 ? "done" : "error";
+        attached.error = gracefulExit ? "" : "Родительская SSH-сессия завершена до ответа команды";
+        attached.exit_code = exitCode;
+        attached.finished_at = Date.now() / 1000;
+        if (attached.timer) clearTimeout(attached.timer);
+        session.attached = null;
+      }
+      const job = session.current;
+      if (job && job.status === "running") {
+        job.status = exitCode === 0 ? "done" : "error";
+        job.exit_code = exitCode;
+        job.finished_at = Date.now() / 1000;
+        if (job.timer) clearTimeout(job.timer);
+        session.current = null;
+      }
     }
-    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "prompt", cwd: session.cwd, status: job?.status || "ready", exit_code: exitCode });
+    const status = attached?.status || session.current?.status || "ready";
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "prompt", cwd: session.cwd, status, exit_code: exitCode });
   }
 
   sessionInput(sender, value) {
@@ -296,11 +347,12 @@ class WindowsTerminal {
     if (data.includes("\x03")) {
       session.awaiting = "";
       session.editing = false;
-      if (session.current) this.stop(sender, session.current.id);
+      const active = session.attached || session.current;
+      if (active) this.stop(sender, active.id);
       else session.pty.write("\x03");
       return;
     }
-    if (session.current && session.current.status === "running") {
+    if (session.attached || (session.current && session.current.status === "running")) {
       session.awaiting = "";
       session.editing = false;
       if (data) session.pty.write(data);
@@ -342,6 +394,13 @@ class WindowsTerminal {
     const session = state.interactive;
     if (!session) return;
     session.closed = true;
+    if (session.attached && session.attached.status === "running") {
+      session.attached.status = "cancelled";
+      session.attached.error = "Сессия закрыта";
+      session.attached.finished_at = Date.now() / 1000;
+      if (session.attached.timer) clearTimeout(session.attached.timer);
+      session.attached = null;
+    }
     if (session.current && session.current.status === "running") {
       session.current.status = "cancelled";
       session.current.error = "Сессия закрыта";
@@ -371,11 +430,20 @@ class WindowsTerminal {
   }
 
   stop(sender, id) {
-    const job = this.config(sender).jobs.get(id);
+    const state = this.config(sender);
+    const job = state.jobs.get(id);
     if (!job) throw new Error("Локальная команда не найдена");
     if (job.status === "running") {
       job.status = "cancelled";
       job.error = "Остановлено пользователем";
+      if (state.interactive?.current === job && state.interactive.attached) {
+        const attached = state.interactive.attached;
+        attached.status = "cancelled";
+        attached.error = "Родительская SSH-сессия остановлена";
+        attached.finished_at = Date.now() / 1000;
+        if (attached.timer) clearTimeout(attached.timer);
+        state.interactive.attached = null;
+      }
       this.kill(job);
     }
     return this.publicJob(job);
@@ -383,6 +451,7 @@ class WindowsTerminal {
 
   kill(job) {
     if (job.interactive) {
+      if (job.interactive.attached === job) job.interactive.attached = null;
       if (job.interactive.current === job) job.interactive.current = null;
       job.interactive.awaiting = "";
       try { job.interactive.pty.write("\x03"); } catch {}

@@ -275,16 +275,44 @@ async def test_terminal_migration_is_limited_to_exact_legacy_agent(tmp_path):
     db = Database(str(tmp_path / "terminal-migration.sqlite"))
     await db.connect()
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 
     await db.connect()
     assert "terminal" in (await db.get_agent("fugu"))["tools"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 36
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 37
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook"]',))
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 
     await db.connect()
     assert "terminal" not in (await db.get_agent("fugu"))["tools"], "другой или явно изменённый список не перезаписывается"
     await db.close()
+
+
+async def test_agent_attach_is_bound_to_running_manual_ssh_parent(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        parent = await broker.create(user(), args(command="ssh root@example.test", wait=False), run_id="manual-parent",
+                                     origin="manual", approval="", require_approval=False)
+        assert (await poll(broker))["job"]["id"] == parent["id"]
+        attached = await broker.create(user(), args(command="hostname", attach_job_id=parent["id"], wait=False),
+                                       run_id="agent-attach", origin="agent", approval="")
+        assert attached["attach_job_id"] == parent["id"] and attached["origin"] == "agent"
+        assert (await poll(broker))["job"]["attach_job_id"] == parent["id"]
+
+        with pytest.raises(DeviceTerminalError, match="только командам агента"):
+            await broker.create(user(), args(command="hostname", attach_job_id=parent["id"]), run_id="manual-attach",
+                                origin="manual", approval="", require_approval=False)
+        with pytest.raises(DeviceTerminalError, match="активной ручной SSH-сессии"):
+            await broker.create(user(), args(command="hostname", attach_job_id="missing"), run_id="bad-parent",
+                                origin="agent", approval="")
+        await broker.result(user(), "d-windows", parent["id"], {"done": True, "status": "done", "exit_code": 0})
+        with pytest.raises(DeviceTerminalError, match="активной ручной SSH-сессии"):
+            await broker.create(user(), args(command="hostname", attach_job_id=parent["id"]), run_id="closed-parent",
+                                origin="agent", approval="")
+    finally:
+        await db.close()

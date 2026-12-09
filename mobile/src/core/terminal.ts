@@ -24,6 +24,7 @@ export type DeviceTerminalJob = {
   timeout_seconds: number;
   status: TerminalStatus;
   origin: "agent" | "manual";
+  attach_job_id?: string;
   args?: Record<string, unknown>;
   approval?: string;
   output?: string;

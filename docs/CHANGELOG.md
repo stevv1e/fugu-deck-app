@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.9 / SQLite v37 — 9 декабря 2026
+
+- Владелец может вручную подключиться к Linux SSH-узлу, а затем агент выполняет команды **внутри той же сессии** через `terminal_exec` с `attach_job_id`. Это закрывает случай узлов, к которым модель не может подключиться самостоятельно.
+- `terminal_jobs` возвращает parent для прикрепления. Каждая команда агента — отдельный job с риском, журналом и обязательной подписью write/danger; `attach_job_id` входит в подписанные аргументы. Ручной unsigned bypass не распространяется на модель.
+- Завершение attached-команды не закрывает родительскую сессию. Stop attached оставляет parent активным, stop parent завершает и attached. Поддержаны POSIX marker и remote cwd; Android-attach явно отклонён.
+- SQLite schema v37 добавляет `attach_job_id`. Проверки: backend **178 passed / 1 skipped**, Windows **33 passed**, TypeScript и профильный lint. Реальная совместная сессия пользователь ↔ агент требует device-приёмки.
+
+[Release 0.25.9](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.9) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/Fugu-Deck-Android-0.25.9-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/Fugu-Deck-Setup-0.25.9.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/SHA256SUMS.txt)
+
 ## Space main-c5237d2b0279 / SQLite v36 — 9 декабря 2026
 
 - Исправлена видимость terminal-инструментов у старого агента Fugu: его сохранённый спуск доступов не содержал `terminal`, поэтому модель правильно сообщала об отсутствии `terminal_jobs` и `terminal_read`, несмотря на их наличие в backend.

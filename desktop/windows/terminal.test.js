@@ -221,3 +221,48 @@ test("interactive SSH forwards host key and password input only while its job is
   assert.equal(spawned[0].pty.writes.at(-1), "New-Item should-not-run");
   assert.equal(manager.jobs(sender).length, 1);
 });
+
+test("agent attaches to a manual SSH session and finishes commands without closing it", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  const parent = request(root, { command: "ssh root@example.test", origin: "manual", allow_unsigned_manual: true });
+  manager.start(sender, parent);
+  manager.start(sender, request(root, {
+    id: "job-agent-attach", command: "hostname", origin: "agent", attach_job_id: parent.id,
+  }));
+  assert.match(spawned[0].pty.writes.at(-1), /^hostname\n__fugu_rc=/);
+  assert.match(spawned[0].pty.writes.at(-1), /printf/);
+  const remoteCwd = Buffer.from("/root", "utf8").toString("base64");
+  spawned[0].pty.data(`srv-example\r\n\x1b]633;D;0;${remoteCwd}\x07`);
+  assert.equal(manager.read(sender, "job-agent-attach").status, "done");
+  assert.match(manager.read(sender, "job-agent-attach").output, /srv-example/);
+  assert.equal(manager.read(sender, parent.id).status, "running");
+  manager.start(sender, request(root, {
+    id: "job-agent-stop", command: "uptime", origin: "agent", attach_job_id: parent.id, approval: "signed",
+  }));
+  manager.stop(sender, "job-agent-stop");
+  assert.equal(manager.read(sender, "job-agent-stop").status, "cancelled");
+  assert.equal(manager.read(sender, parent.id).status, "running");
+  manager.start(sender, request(root, {
+    id: "job-agent-cancel", command: "uptime", origin: "agent", attach_job_id: parent.id, approval: "signed",
+  }));
+  manager.stop(sender, parent.id);
+  assert.equal(manager.read(sender, parent.id).status, "cancelled");
+  assert.equal(manager.read(sender, "job-agent-cancel").status, "cancelled");
+});
+
+test("attach is limited to an agent command on the exact manual parent and keeps signature policy", () => {
+  const { root, sender, manager } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  const parent = request(root, { command: "ssh root@example.test", origin: "manual", allow_unsigned_manual: true });
+  manager.start(sender, parent);
+  assert.throws(() => manager.start(sender, request(root, {
+    id: "job-manual-attach", command: "hostname", origin: "manual", attach_job_id: parent.id,
+  })), /активной ручной SSH-сессии/);
+  assert.throws(() => manager.start(sender, request(root, {
+    id: "job-wrong-parent", command: "hostname", origin: "agent", attach_job_id: "job-missing",
+  })), /активной ручной SSH-сессии/);
+  assert.throws(() => manager.start(sender, request(root, {
+    id: "job-danger-attach", command: "Remove-Item x", origin: "agent", attach_job_id: parent.id,
+  })), /подпись/);
+});

@@ -14,6 +14,7 @@ EXEC_PROPERTIES = {
     "wait": {"type": "boolean", "description": "false — оставить фоновую задачу и читать через terminal_read"},
     "why": {"type": "string", "description": "Зачем нужна команда; видно человеку при подтверждении"},
     "manual": {"type": "boolean", "description": "Служебный признак ручного запуска из экрана терминала"},
+    "attach_job_id": {"type": "string", "description": "ID активной ручной SSH-сессии из terminal_jobs; команда агента выполняется внутри неё"},
 }
 
 
@@ -44,8 +45,10 @@ async def terminal_devices(ctx, _args):
 
 
 @tool("terminal_exec", "Выполнить команду на Windows (PowerShell/cmd через ConPTY) или Android (app-private sh). "
-      "Сначала вызови terminal_devices. Для команд модели чтение может идти без подтверждения; изменения и опасные команды "
-      "всегда требуют подписи владельца, которая связывает команду, устройство и рабочую папку. Для фона используй wait=false.",
+      "Сначала вызови terminal_devices. Для работы в уже открытой ручной Linux SSH-сессии передай attach_job_id из terminal_jobs: "
+      "команда выполнится внутри неё, родительская сессия останется открытой. Для команд модели чтение может идти без подтверждения; "
+      "изменения и опасные команды всегда требуют подписи владельца, которая связывает команду, устройство, рабочую папку и parent. "
+      "Для фона используй wait=false.",
       obj(EXEC_PROPERTIES, ["device_id", "command"]), risk=exec_risk, group="terminal", title="Команда на этом устройстве",
       signed_risks=("write", "dangerous"))
 async def terminal_exec(ctx, args):

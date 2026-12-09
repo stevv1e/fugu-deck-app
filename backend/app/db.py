@@ -487,6 +487,10 @@ SCHEMA = [
         WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","webhook"]'
         AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value='terminal');
     """,
+    # v37: agent-driven команды внутри явно выбранной ручной SSH-сессии
+    """
+    ALTER TABLE device_terminal_jobs ADD COLUMN attach_job_id TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"

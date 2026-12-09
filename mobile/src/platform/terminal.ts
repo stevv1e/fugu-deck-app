@@ -72,6 +72,7 @@ export async function chooseLocalTerminalRoot(): Promise<string | null> {
 export async function startLocalTerminal(job: DeviceTerminalJob, allowUnsignedManual = false): Promise<void> {
   const { approval } = terminalJobAllowed(job, job.device_id, allowUnsignedManual);
   if (Platform.OS === "android") {
+    if (job.attach_job_id) throw new Error("Прикрепление к SSH-сессии поддерживается только на Windows");
     if (!FdSecure?.terminalStart) throw new Error("Android terminal недоступен");
     FdSecure.terminalStart({
       id: job.id, deviceId: job.device_id, command: job.command, cwd: job.cwd,
@@ -83,7 +84,7 @@ export async function startLocalTerminal(job: DeviceTerminalJob, allowUnsignedMa
   if (!bridge?.terminalExec) throw new Error("Windows terminal недоступен");
   await bridge.terminalExec({
     id: job.id, device_id: job.device_id, command: job.command, cwd: job.cwd, shell: job.shell,
-    risk: job.risk, approval, timeout_seconds: job.timeout_seconds, origin: job.origin, allow_unsigned_manual: allowUnsignedManual,
+    risk: job.risk, approval, timeout_seconds: job.timeout_seconds, origin: job.origin, attach_job_id: job.attach_job_id || "", allow_unsigned_manual: allowUnsignedManual,
   });
 }
 
