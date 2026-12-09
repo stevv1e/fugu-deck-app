@@ -112,7 +112,9 @@ test("interactive session reuses one ConPTY and submits only the typed Enter", (
   const { root, sender, manager, spawned } = fixture();
   manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
   assert.equal(spawned.length, 1);
-  assert.deepEqual(spawned[0].args, ["-NoLogo", "-NoProfile"]);
+  assert.deepEqual(spawned[0].args.slice(0, 4), ["-NoLogo", "-NoProfile", "-NoExit", "-Command"]);
+  assert.match(spawned[0].args[4], /PS \$\(\(Get-Location\)\.Path\)>/);
+  assert.equal(spawned[0].pty.writes.length, 0);
   assert.equal(spawned[0].opts.useConpty, true);
   manager.sessionInput(sender, "Get-Location\rRemove-Item x\n");
   assert.equal(spawned[0].pty.writes.at(-1), "Get-LocationRemove-Item x");
@@ -159,4 +161,17 @@ test("agent commands enter the same session without impersonating typed input", 
   assert.equal(spawned[0].pty.writes.at(-1), "Get-Location\r");
   manager.sessionClose(sender);
   assert.equal(spawned[0].pty.killed, true);
+});
+
+test("cmd starts through K with a hidden static readiness marker", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "cmd", device_id: "d-windows" });
+  assert.deepEqual(spawned[0].args.slice(0, 3), ["/D", "/V", "/K"]);
+  assert.equal(spawned[0].args[3], "prompt $E]633;D;0;$P$G");
+  assert.equal(spawned[0].pty.writes.length, 0);
+  manager.sessionSubmit(sender, "ipconfig");
+  manager.start(sender, request(root, { shell: "cmd", command: "ipconfig" }));
+  assert.equal(spawned[0].pty.writes.at(-1), "\r");
+  spawned[0].pty.data(`\x1b]633;D;0;${root}\x07`);
+  assert.equal(manager.read(sender, "job-123456").status, "done");
 });

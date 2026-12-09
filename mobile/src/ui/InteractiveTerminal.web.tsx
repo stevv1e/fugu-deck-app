@@ -45,6 +45,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     if (!host.current || !caps?.device_id) return;
     let disposed = false;
     let active = false;
+    let shellReady = false;
     let runId = "";
     let buffer = "";
     let cursor = 0;
@@ -81,8 +82,12 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         cwd.current = event.cwd;
         onCwdChange(event.cwd);
       }
-      if (event.type === "prompt") setReady(true);
+      if (event.type === "prompt") {
+        shellReady = true;
+        setReady(true);
+      }
       if (event.type === "exit") {
+        shellReady = false;
         setReady(false);
         active = false;
       }
@@ -163,6 +168,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     };
 
     const onData = term.onData((data) => {
+      if (!shellReady) return;
       if (data === "\x03") {
         void cancel();
         return;
@@ -223,6 +229,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
       if (session.snapshot) term.write(session.snapshot);
       cwd.current = session.cwd;
       onCwdChange(session.cwd);
+      shellReady = session.ready;
       setReady(session.ready);
       resize();
       term.focus();

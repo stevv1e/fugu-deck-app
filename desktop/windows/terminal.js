@@ -176,7 +176,9 @@ class WindowsTerminal {
     fs.mkdirSync(env.TEMP, { recursive: true });
     const spawn = this.spawnPty || require("node-pty").spawn;
     const executable = shell === "cmd" ? env.COMSPEC : path.join(env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const args = shell === "cmd" ? ["/D", "/V"] : ["-NoLogo", "-NoProfile"];
+    const args = shell === "cmd"
+      ? ["/D", "/V", "/K", "prompt $E]633;D;0;$P$G"]
+      : ["-NoLogo", "-NoProfile", "-NoExit", "-Command", 'function global:prompt { $code = if ($?) { 0 } elseif ($null -eq $global:LASTEXITCODE) { 1 } else { $global:LASTEXITCODE }; $raw = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path)); "$([char]27)]633;D;$code;$raw$([char]7)PS $((Get-Location).Path)> " }'];
     const session = {
       shell, deviceId: state.deviceId, cwd: state.root, pty: null, current: null, awaiting: "", ready: false, closed: false,
       buffer: "", filter: "", output: "", editing: false, cols: 120, rows: 32,
@@ -197,11 +199,6 @@ class WindowsTerminal {
         }
         if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "exit", exit_code: exitCode });
       });
-      if (shell === "powershell") {
-        session.pty.write('function global:prompt { $code = if ($?) { 0 } elseif ($null -eq $global:LASTEXITCODE) { 1 } else { $global:LASTEXITCODE }; $raw = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path)); "$([char]27)]633;D;$code;$raw$([char]7)PS $executionContext.SessionState.Path.CurrentLocation> " }\r');
-      } else {
-        session.pty.write("prompt $E]633;D;!ERRORLEVEL!;$P$G\r");
-      }
       return { shell, cwd: session.cwd, ready: false, snapshot: "" };
     } catch (error) {
       session.closed = true;
