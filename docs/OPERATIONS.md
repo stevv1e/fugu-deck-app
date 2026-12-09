@@ -142,7 +142,7 @@ Offline проверяет разметку router и размер контек�
 
 ### Подпись Windows и явный unsigned-режим
 
-Текущий Release 0.25.4 использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
+Текущий Release **0.25.6** использует `DECK_ALLOW_UNSIGNED_WINDOWS=true`, поскольку сертификат издателя отсутствует. Это осознанная политика, а не удаление проверки:
 
 - `configure-signing.js` записывает в `release.json` `windowsPublisher` и `allowUnsigned`; обычная main-сборка без флага получает `allowUnsigned=false`;
 - Release без PFX требует явный `DECK_ALLOW_UNSIGNED_WINDOWS=true`. CI проверяет оба EXE через `Get-AuthenticodeSignature` и требует `NotSigned`; в журнале есть предупреждение об отсутствии Authenticode;
@@ -245,6 +245,22 @@ Push в main создаёт `main-<sha>`, тег `vX.Y.Z` создаёт `X.Y.Z`
 ### Устройство зарегистрировано, но API запрещает доступ
 
 Проверьте второе `device_approve`, статус active, сертификат, session key и refresh token. Pairing approval сам не выпускает сертификат.
+
+### Windows terminal: `ssh` не распознан или ввод зависает
+
+1. Сначала проверьте версию клиента **0.25.6+** и режим терминала. В `read` `ssh` классифицируется как write и намеренно запрещён; это не доказывает проблему PATH.
+2. В разрешённом режиме выполните на реальном ПК:
+
+   ```powershell
+   Get-Command ssh
+   ssh -V
+   cd $env:TEMP
+   pwd
+   ```
+
+3. Минимальный PATH клиента содержит `%SystemRoot%\System32\OpenSSH`. Если `Get-Command` не находит `ssh`, проверьте физическое наличие `%SystemRoot%\System32\OpenSSH\ssh.exe`. Отсутствующий компонент устанавливается через Windows Optional Features / OpenSSH Client, отдельно от приложения и с правами администратора. Не добавляйте наследуемый `process.env.PATH` ради обхода: вместе с ним могут утечь секреты.
+4. Проверьте ручной job без approval, затем включите `manualSignature` и повторите; отдельно проверьте write/danger от модели — подпись обязательна в обоих случаях. Ошибку политики нельзя «чинить» передачей `origin=manual` из аргументов модели.
+5. Для persistent ConPTY проверьте `cd`/`pwd`, повторный ввод, Ctrl+C, scrollback и смену панели. Для persistent SSH дополнительно нужен реальный сервер, сохранение удалённого cwd и `manual=true` только для owner-driven команд. На момент документации 0.25.6 эти сценарии на ПК владельца ещё `PENDING`.
 
 ### Модель возвращает 401/403/404
 

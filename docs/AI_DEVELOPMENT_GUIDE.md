@@ -64,7 +64,7 @@
 
 1. Добавьте тип и точные поля в `mobile/src/core/actions.ts`.
 2. Добавьте человекочитаемый `describeAction`/prompt из этих же полей.
-3. Обновите `fugu-deck-keyguard/schema.go`.
+3. Обновите `fugu-deck-platform/keyguard/schema.go` (и зеркало приватной монорепы на переходный период).
 4. Разрешите проверку только конкретному caller в `ActionVerifiers`.
 5. Проверьте владельца/роль/пространство в server handler после криптографической проверки.
 6. Добавьте положительный вектор в `mobile/tests/vectors.ts` и при необходимости invalid vectors.
@@ -127,14 +127,17 @@
 
 Для Drive используйте OAuth state/PKCE и серверный refresh-token exchange. Не печатайте access/refresh tokens. Операции read/write/create folder должны проходить через существующий keyguard boundary.
 
-### 8.1. Локальный терминал
+### 8.1. Локальный и SSH-терминал
 
 - Device channel должен проверять `did` из подписанного Space token или standalone device registry, а не доверять ID из body.
-- Подпись write/danger покрывает исходные `args`; клиент обязан сравнить её хэш и фактические command/device/cwd/shell/timeout. Строки `approved=true` или произвольный `approval` не являются доказательством.
+- Подпись write/danger **модели** покрывает исходные `args`; клиент обязан сравнить её хэш и фактические command/device/cwd/shell/timeout. Строки `approved=true` или произвольный `approval` не являются доказательством.
+- Ручной ввод владельца по умолчанию использует отдельный `manual_terminal` run и `origin=manual` без approval/JWS. Origin вычисляется сервером из run state: аргумент инструмента модели не должен позволять его подделать. Unsigned manual SSH разрешён только владельцу пространства.
+- Локальная настройка `manualSignature=true` возвращает подпись ручных команд. Даже без неё режимы read/workspace/allowlist/extended, cwd и allowlist продолжают действовать: в `read` ручной `ssh` запрещён как write, а не отсутствует в PATH.
 - `signed_risks` нельзя удалять ради режима агента `none`. Неизвестный результат после restart никогда не запускается повторно автоматически.
-- Не передавайте `process.env` или Android environment в shell. Не добавляйте root, автоматический admin, PowerShell profiles или cmd AutoRun.
+- Не передавайте `process.env` или Android environment в shell. Не добавляйте root, автоматический admin, PowerShell profiles или cmd AutoRun. Минимальный Windows PATH должен сохранять `System32\OpenSSH` и `System32\Wbem`, не наследуя секреты окружения.
+- Постоянные ConPTY/SSH PTY сохраняют cwd и shell state, но каждая команда проходит отдельный job, ACL/classify и журнал. Смена пространства/устройства, revoke или потеря канала закрывает локальную работу; SSH idle timeout — 30 минут.
 - Один job должен использовать одинаковые read/stop/status для ручного UI и агента. Offline/revoke/закрытие пространства не дают получить новую команду; живой процесс останавливается при потере канала.
-- Обязательны реальные опубликованные клиенты для ConPTY/app-private shell; mocks и web export не закрывают device acceptance.
+- Обязательны реальные опубликованные клиенты для ConPTY/OpenSSH/app-private shell и удалённый сервер для persistent SSH; mocks и web export не закрывают device acceptance.
 
 ## 9. Стиль кода
 

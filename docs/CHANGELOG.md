@@ -4,8 +4,9 @@
 
 ## 0.25.6 / Space 0.25.6 / SSH Gateway — 9 декабря 2026
 
+- **Client 1.0 preview** опубликован как opt-in: универсальный чат, dynamic capabilities, новые Windows/Android оболочки, Run Center и панели результатов. Прежний интерфейс остаётся по умолчанию; Space получил SQLite schema v35. Полное feature parity и device acceptance нового UI ещё не завершены.
 - Windows получил постоянную ConPTY PowerShell/cmd с `xterm.js`, сохранением cwd и scrollback; SSH Gateway поддерживает persistent PTY с сохранением cwd между командами.
-- Ручной ввод владельца больше не ждёт подтверждения и подписи каждой команды. В настройках терминала можно вернуть **«Подпись ручных команд»**; команды, сгенерированные моделью, по-прежнему требуют подписи и не могут подменить origin.
+- Ручной ввод владельца больше не ждёт подтверждения и подписи каждой команды. В настройках терминала можно вернуть **«Подпись ручных команд»**; команды, сгенерированные моделью, по-прежнему требуют подписи и не могут подменить origin. Режимы read/workspace/allowlist/extended, cwd и allowlist продолжают действовать.
 - В минимальный Windows PATH добавлен системный OpenSSH, поэтому `ssh`/`ssh.exe` распознаётся PowerShell. Уменьшены задержка опроса локального вывода и лишние перерисовки терминала.
 - Проверки: backend 173 passed, mobile 92 passed / 5 skipped, Windows 29 passed, Go race/vet, TypeScript, lint и web export. Реальные ConPTY/OpenSSH и persistent SSH на опубликованных клиентах требуют device-приёмки.
 

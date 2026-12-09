@@ -26,6 +26,13 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение и Space 0.25.6 / SSH Gateway — Client 1.0 preview и интерактивный терминал
+
+- Client 1.0 выпущен как **opt-in preview**: прежний интерфейс остаётся по умолчанию. Universal chat, dynamic capabilities и SQLite schema v35 входят в опубликованный Space; полное feature parity и device acceptance ещё не закрыты.
+- Windows получил `xterm.js` поверх постоянной ConPTY PowerShell/cmd, сохранение cwd/scrollback и системный OpenSSH в минимальном PATH. SSH Gateway поддерживает persistent PTY с сохранением удалённого cwd.
+- Ручные команды владельца по умолчанию не требуют approval/JWS; локальная настройка **«Подпись ручных команд»** возвращает подпись. Write/danger-команды модели по-прежнему требуют подписи и не могут подменить `origin=manual`. Ограничения read/workspace/allowlist/extended, cwd и allowlist не отключены.
+- APK/EXE, signed update manifests, SHA-256, подписанные GHCR-образы и GitOps rollout проверены. Реальные ConPTY/OpenSSH, persistent SSH и Client 1.0 на устройствах владельца остаются `PENDING` в acceptance matrix.
+
 ### Приложение и Space 0.25.5 — производительность чата
 
 - Общая Android/Windows лента использует инвертированную виртуализацию и стабильные ключи; потоковые события применяются пакетами, неизменённые строки не перерисовываются.
@@ -60,7 +67,7 @@ Roadmap не привязан к искусственным датам. Прио
 
 - Windows выполняет PowerShell/cmd через ConPTY (`node-pty`), без профиля PowerShell и cmd AutoRun; Android использует app-private `/system/bin/sh` в существующем нативном модуле, без root;
 - Ручной терминал и агент разделяют постоянный серверный журнал, живой вывод, вкладки, историю, фоновые задачи, таймаут и остановку; инструменты — `terminal_devices/exec/read/stop/jobs`;
-- Аутентифицированный long poll использует mTLS/DPoP и device-bound `did` из Control Plane. Режимы read/workspace/allowlist/extended применяются локально; write/danger всегда требуют подпись с точным хэшем исходных аргументов;
+- Аутентифицированный long poll использует mTLS/DPoP и device-bound `did` из Control Plane. Режимы read/workspace/allowlist/extended применяются локально; на этапе 0.24.0 write/danger требовали подпись с точным хэшем исходных аргументов. В 0.25.6 это требование сохранено для модели, а для ручного ввода владельца стало отдельной настройкой;
 - Процессы получают очищенное окружение без API/GitHub/device secrets. SQLite schema v32 не повторяет начатую команду после перезапуска Space. Реальная приёмка Windows/Android, revoke и обрыв связи остаётся в acceptance matrix.
 
 ### Приложение и Space 0.23.0 — автоматическая E2EE-синхронизация
@@ -194,14 +201,14 @@ Roadmap не привязан к искусственным датам. Прио
 
 ## 1A. Client 1.0 — полный редизайн клиента
 
-Статус: **макеты утверждены; реализован opt-in preview в локальном рабочем дереве поверх 0.25.5, релиз и production rollout не выполнялись**. Основное направление — цельное клиентское приложение вместо набора отдельных демонстрационных экранов.
+Статус: **макеты утверждены; opt-in preview опубликован в приложении и Space 0.25.6**. Прежний интерфейс остаётся по умолчанию. Основное направление — цельное клиентское приложение вместо набора отдельных демонстрационных экранов.
 
 - Вход, регистрация, pairing и модель безопасности сохраняются. Параметры приложения позволяют переключаться между Client 1.0 и прежним интерфейсом; по умолчанию остаётся legacy.
 - Новые чаты имеют явный тип `universal`; существующие talk/engineering записи мигрируют как `legacy` и сохраняют прежние права. SQLite schema v35 хранит тип чата.
 - Universal run сначала получает только `capability_catalog`/`capability_activate`. Активация добавляет схемы выбранных групп на следующие шаги, сохраняется в durable run state и не меняет ACL, права агента или approval policy.
-- Windows получил новую оболочку, общий список universal/legacy чатов, Run Center, контекстную панель с результатами/diff/files/CI/terminal/log и горячие клавиши. Используются существующие API, ConPTY и signed terminal jobs.
+- Windows получил новую оболочку, общий список universal/legacy чатов, Run Center, контекстную панель с результатами/diff/files/CI/terminal/log и горячие клавиши. Используются существующие API, постоянная ConPTY и раздельные manual/agent terminal jobs.
 - Android получил вкладки Чаты/Проекты/Задачи/Ещё, полноэкранные результаты и терминал, Back для меню и прежний app-private shell. Apache-2.0 Termux renderer остаётся отдельным будущим этапом.
-- Подготовлены [UX-документ](CLIENT_1_0_UX.md), машинно-проверяемый инвентарь 27 функциональных областей и 10 макетов в `docs/client-1-0/`. Реализованные vertical slices не закрывают полное feature parity или device acceptance.
+- Подготовлены [UX-документ](CLIENT_1_0_UX.md), машинно-проверяемый инвентарь 27 функциональных областей и 10 макетов в `docs/client-1-0/`. Release и production rollout выполнены, но реализованные vertical slices не закрывают полное feature parity или device acceptance.
 - Следующий gate: реальные APK/EXE сценарии universal chat, dynamic capabilities, approval и terminal; восстановление/offline/revoke; затем typed Generative UI и переключение по умолчанию только после полного parity.
 
 ## 2. P0 — стабилизация текущего релиза
@@ -338,15 +345,16 @@ Roadmap не привязан к искусственным датам. Прио
 
 Критерий остаётся незакрытым до live-измерений: на фиксированном наборе реальных задач снижаются стоимость и время без падения качества; cache hit, повторные чтения, остановка и возобновление измеряются отдельно для каждой модели.
 
-### 8.2. Локальный терминал устройства для агента
+### 8.2. Локальный и удалённый терминал
 
-Реализовано в 0.24.0 / Control Plane 0.16.0:
+Базовый device channel реализован в 0.24.0 / Control Plane 0.16.0, интерактивный этап — в 0.25.6:
 
-- Windows PowerShell/cmd через ConPTY и Android app-private shell; вкладки, история, фоновые процессы, остановка, таймаут и 512-КиБ лимит вывода; инструменты `terminal_devices`, `terminal_exec`, `terminal_read`, `terminal_stop`, `terminal_jobs`;
-- read-only/workspace/allowlist/extended, обязательная подпись write/danger с устройством и cwd, очищенное окружение и никакой автоматической эскалации;
-- защищённый mTLS/DPoP long poll с `did`, общий журнал ручных/agent команд, SQLite schema v32 и запрет автоматического повтора начатой команды после перезапуска.
+- Windows PowerShell/cmd через постоянную ConPTY с `xterm.js`, системный OpenSSH и Android app-private shell; вкладки, история, фоновые процессы, остановка, таймаут и 512-КиБ лимит вывода; инструменты `terminal_devices`, `terminal_exec`, `terminal_read`, `terminal_stop`, `terminal_jobs`;
+- read-only/workspace/allowlist/extended и очищенное окружение действуют всегда. Write/danger модели требуют подписи с устройством и cwd. Ручной ввод владельца по умолчанию не требует approval/JWS; `manualSignature` включает его отдельно, а origin вычисляется сервером;
+- защищённый mTLS/DPoP long poll с `did`, общий журнал ручных/agent команд и запрет автоматического повтора начатой команды после перезапуска;
+- SSH Gateway persistent PTY сохраняет удалённый cwd, owner-only manual команды получают `manual=true`, а модель проходит прежние ACL/classify/signature checks.
 
-Остаётся критерий device acceptance: реальные команды на опубликованных клиентах, остановка/таймаут/обрыв связи, запрет неподписанной danger-команды, отсутствие секретов в env и невозможность получить новую команду после revoke.
+Остаётся критерий device acceptance: реальные команды и OpenSSH на опубликованном Windows, app-private shell на Android, persistent SSH, остановка/таймаут/обрыв связи, запрет неподписанной danger-команды **модели**, optional manual signature, отсутствие секретов в env и невозможность получить новую команду после revoke.
 
 ### 8.3. База знаний с актуальностью и доказательствами
 
@@ -372,8 +380,8 @@ Roadmap не привязан к искусственным датам. Прио
 1. Продолжать заполнять device acceptance matrix по ошибкам реального использования.
 2. Короткие доказательства и on-demand проверка актуальности базы знаний реализованы в 0.21.0.
 3. Диапазоны страниц, удалённая отмена OCR и восстанавливаемые задачи реализованы в 0.22.0; production-приёмка продолжается.
-4. Локальный Windows terminal и Android app-private shell реализованы в 0.24.0; следующий функциональный этап — module capabilities.
-5. После этого расширять server execution и sandbox.
+4. Persistent Windows/SSH terminal, раздельные manual/agent подписи и Client 1.0 opt-in preview опубликованы в 0.25.6; сначала закрыть их реальную device acceptance и полное Client 1.0 parity.
+5. Следующий функциональный этап после стабилизации — module capabilities, затем server execution и sandbox.
 6. Автоматический Windows rollback и Android recovery выполнять после перечисленных этапов. Проверка stable/beta и выпуск Authenticode при появлении сертификата идут независимо. Live Harness evals и проверка production resume продолжаются параллельно.
 
 Каждый этап должен иметь отдельный security review, тесты атак, обновлённую документацию и реальный сценарий на опубликованном артефакте.

@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.25.5**: Android/Windows с оптимизированной прокруткой длинных чатов, локальным терминалом и HTTPS webhook с JSON object/string, Space 0.25.5 с постраничной историей, Control Plane **0.16.0**, Keyguard **0.17.2** и Space Operator **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen.
+Актуально для **0.25.6**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, раздельными правилами подписи ручных команд и команд модели, HTTPS webhook с JSON object/string. Space **0.25.6** использует SQLite schema **v35**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.25.6 ещё не завершена.
 
 ## Документы
 
@@ -28,7 +28,7 @@ Fugu Deck — клиент AI-агентов для Android и Windows с общ
 - изолированные Git-модули с pinned commit, SHA-256 и подписанным официальным каталогом;
 - транскрибация аудио/видео, отчёты, генерация изображений и Google Drive;
 - POST сообщений на заранее подключённый HTTPS webhook без раскрытия адреса и токена модели;
-- локальный терминал Windows/Android с подписями write/danger и общим журналом агента;
+- постоянные Windows ConPTY и SSH PTY, app-private Android shell и общий журнал; подпись обязательна для write/danger модели, а для ручного ввода владельца настраивается отдельно;
 - экспорт модулей и автоматическая E2EE-синхронизация без экспорта API-ключей.
 
 ## Исходный код и установка
