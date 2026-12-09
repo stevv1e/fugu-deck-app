@@ -481,6 +481,12 @@ SCHEMA = [
     """
     ALTER TABLE conversations ADD COLUMN mode TEXT NOT NULL DEFAULT 'legacy';
     """,
+    # v36: только точный legacy-набор, который не обновлялся с появления device terminal
+    """
+    UPDATE agents SET tools=json_insert(tools, '$[#]', 'terminal')
+        WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","webhook"]'
+        AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value='terminal');
+    """,
 ]
 
 DEFAULT_PROJECT = "general"

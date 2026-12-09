@@ -254,3 +254,37 @@ def test_agent_prompts_check_open_terminal_before_ssh_gateway():
         assert "terminal_jobs" in prompt
         assert "SSH Gateway" in prompt
         assert "terminal_read" in prompt
+
+
+def test_terminal_group_exposes_all_terminal_tools():
+    from app.agent import Agent, Run
+    from app.config import Settings
+
+    agent = Agent.__new__(Agent)
+    agent.settings = Settings()
+    run = Run(id="terminal-visibility", conversation_id="c", model="sakana:x", project_id="general",
+              agent={"id": "fugu", "tools": ["terminal"]}, git_status={})
+    names = {tool.name for tool in agent.tools_for(run)}
+    assert {"terminal_devices", "terminal_exec", "terminal_read", "terminal_stop", "terminal_jobs"} <= names
+    run.agent["tools"] = []
+    assert not {tool.name for tool in agent.tools_for(run) if tool.name.startswith("terminal_")}
+
+
+async def test_terminal_migration_is_limited_to_exact_legacy_agent(tmp_path):
+    legacy = '["git","ssh","memory","files","skills","mcp","web","webhook"]'
+    db = Database(str(tmp_path / "terminal-migration.sqlite"))
+    await db.connect()
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
+    await db._exec("UPDATE schema_version SET v=35")
+    await db.close()
+
+    await db.connect()
+    assert "terminal" in (await db.get_agent("fugu"))["tools"]
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 36
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook"]',))
+    await db._exec("UPDATE schema_version SET v=35")
+    await db.close()
+
+    await db.connect()
+    assert "terminal" not in (await db.get_agent("fugu"))["tools"], "другой или явно изменённый список не перезаписывается"
+    await db.close()
