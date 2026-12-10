@@ -128,7 +128,13 @@
 
 Для Drive используйте OAuth state/PKCE и серверный refresh-token exchange. Не печатайте access/refresh tokens. Операции read/write/create folder должны проходить через существующий keyguard boundary.
 
-### 8.1. Локальный и SSH-терминал
+### 8.1. Typed Artifacts
+
+- Только `present_result` и SQLite v38 создают/обновляют Artifacts. Не добавляйте arbitrary HTML/JS в основной renderer.
+- Сервер и TypeScript повторно проверяют типы/размеры блоков и принадлежность file/media ссылок чату. Ревизии append-only; обновление требует тот же пользователь и чат.
+- `ArtifactView` может показывать данные и локальные формы, но не подменяет системные approvals и не выполняет действия через model-provided JS.
+
+### 8.2. Локальный и SSH-терминал
 
 - Device channel должен проверять `did` из подписанного Space token или standalone device registry, а не доверять ID из body.
 - Подпись write/danger **модели** покрывает исходные `args`; клиент обязан сравнить её хэш и фактические command/device/cwd/shell/timeout. Строки `approved=true` или произвольный `approval` не являются доказательством.

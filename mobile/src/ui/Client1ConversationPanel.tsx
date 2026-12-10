@@ -8,6 +8,7 @@ import { useApi, useLoad } from "@/state/hooks";
 import { useServers } from "@/state/servers";
 
 import { AttachmentList } from "./Attachments";
+import { ArtifactView } from "./ArtifactView";
 import { CLIENT1_TOKENS } from "./clientTokens";
 import { DeviceTerminal } from "./DeviceTerminal";
 import { Btn, Card, Chip, Empty, IconBtn, Loading, Notice, Row, Txt } from "./kit";
@@ -27,7 +28,7 @@ const TABS: { id: Client1PanelTab; title: string }[] = [
   { id: "log", title: "Журнал" },
 ];
 
-export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width, onWidth }: {
+export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width, onWidth, position = "right", onPosition }: {
   sid: string;
   cid: string;
   tab: Client1PanelTab;
@@ -35,12 +36,15 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
   onClose(): void;
   width: number;
   onWidth(): void;
+  position?: "right" | "bottom";
+  onPosition(position: "right" | "bottom"): void;
 }) {
   const { p } = useTheme();
   const { get } = useServers();
   const { api, error: apiError } = useApi(sid);
   const conv = useLoad(useCallback(() => api?.conversation(cid, { limit: CHAT_PAGE_SIZE }) ?? null, [api, cid]));
   const projects = useLoad(useCallback(() => api?.projects() ?? null, [api]));
+  const artifacts = useLoad(useCallback(() => api?.artifacts(cid) ?? null, [api, cid]));
   const [terminalKind, setTerminalKind] = useState<"device" | "ssh">("device");
   const [creatingTerminalChat, setCreatingTerminalChat] = useState(false);
   const [terminalError, setTerminalError] = useState("");
@@ -71,7 +75,7 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
   };
 
   const body = <>
-    {apiError || conv.error || terminalError ? <Notice text={(apiError || conv.error || terminalError)!} /> : null}
+    {apiError || conv.error || artifacts.error || terminalError ? <Notice text={(apiError || conv.error || artifacts.error || terminalError)!} /> : null}
     {!api || !data ? <Loading /> : null}
     {api && data && tab === "result" ? (
       <>
@@ -85,6 +89,7 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
           <Detail label="Тип чата" value={data.mode === "universal" ? "Universal · Auto capabilities" : "Legacy · прежние права"} />
           <Detail label="Сообщений на странице" value={String(data.messages.length)} />
         </Card>
+        {artifacts.data?.map((artifact) => <ArtifactView key={`${artifact.id}:${artifact.revision}`} artifact={artifact} api={api} sid={sid} attachments={attachments} />)}
         <View>
           <Txt kind="label">файлы и результаты чата</Txt>
           {attachments.length ? <View style={{ marginTop: 8 }}><AttachmentList items={attachments} api={api} /></View> : <Empty title="Файлов пока нет" text="Вложения, отчёты и созданные агентом документы появятся здесь." />}
@@ -116,14 +121,18 @@ export function Client1ConversationPanel({ sid, cid, tab, onTab, onClose, width,
   </>;
 
   return (
-    <View style={{ width, backgroundColor: p.bg2, borderLeftWidth: 1, borderLeftColor: p.line, minHeight: 0 }}>
+    <View style={position === "bottom"
+      ? { height: 380, flexShrink: 0, backgroundColor: p.bg2, borderTopWidth: 1, borderTopColor: p.line, minHeight: 0 }
+      : { width, backgroundColor: p.bg2, borderLeftWidth: 1, borderLeftColor: p.line, minHeight: 0 }}>
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, gap: 8, borderBottomWidth: 1, borderBottomColor: p.line }}>
         <Row style={{ justifyContent: "space-between" }}>
           <View style={{ flex: 1 }}>
             <Txt kind="label">рабочая панель</Txt>
             <Txt numberOfLines={1} style={{ fontWeight: "600" }}>{project?.name || "Текущий чат"}</Txt>
           </View>
-          <IconBtn glyph="↔" label="Изменить ширину панели" onPress={onWidth} />
+          {tab === "terminal" ? <IconBtn glyph={position === "right" ? "↓" : "→"} label={position === "right" ? "Терминал снизу" : "Терминал справа"}
+            onPress={() => onPosition(position === "right" ? "bottom" : "right")} /> : null}
+          {position === "right" ? <IconBtn glyph="↔" label="Изменить ширину панели" onPress={onWidth} /> : null}
           <IconBtn glyph="×" label="Закрыть рабочую панель" onPress={onClose} />
         </Row>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 3 }}>

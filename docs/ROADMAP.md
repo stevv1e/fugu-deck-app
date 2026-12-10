@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение и Space 0.29.0 / SQLite v38 — visual UX и typed Artifacts
+
+- `present_result` сохраняет typed blocks и ревизии; клиент отображает отчёты, таблицы, графики, формы, diff, файлы и источники без executable HTML/JS.
+- Run Center получил реальные метрики/stop/resume, проекты — сводку и карточки, Windows — terminal dock справа/снизу, Android — те же живые результаты.
+- Backend 182 / 1 skipped, mobile 102 / 5 skipped, Windows 35 tests. Termux GPL-3.0 renderer требует отдельного лицензионного решения и не включён.
+
 ### Приложение 0.28.0 — Client 1.0 feature parity и основной интерфейс
 
 - `clientCommands` покрывает все 27 областей инвентаря; Ctrl+K включает результаты, терминалы, знания/расписания проекта, скилы, устройства и расходы.
@@ -248,15 +254,14 @@ Roadmap не привязан к искусственным датам. Прио
 
 ## 1A. Client 1.0 — полный редизайн клиента
 
-Статус: **Client 1.0 — основной интерфейс для новой конфигурации с 0.28.0**. Все 27 областей инвентаря имеют реальные routes и командное покрытие. Explicit legacy сохраняется и доступен через переключатель. Основное направление — цельное клиентское приложение вместо набора отдельных демонстрационных экранов.
+Статус: **Client 1.0 — основной интерфейс; visual UX и typed Artifacts опубликованы в 0.29.0**. Все 27 областей инвентаря имеют routes и команды. Explicit legacy сохраняется.
 
-- Вход, регистрация, pairing и модель безопасности сохраняются. Параметры приложения позволяют переключаться между Client 1.0 и прежним интерфейсом; новая конфигурация получает Client 1.0, explicit legacy сохраняется.
-- Новые чаты имеют явный тип `universal`; существующие talk/engineering записи мигрируют как `legacy` и сохраняют прежние права. SQLite schema v35 хранит тип чата.
-- Universal run сначала получает только `capability_catalog`/`capability_activate`. Активация добавляет схемы выбранных групп на следующие шаги, сохраняется в durable run state и не меняет ACL, права агента или approval policy.
-- Windows получил новую оболочку, общий список universal/legacy чатов, Run Center, контекстную панель Result/Diff/Files/CI/Terminal/Log и полный Ctrl+K каталог.
-- Android получил вкладки Чаты/Проекты/Задачи/Ещё, полноэкранные результаты и терминал, Back для меню и shell с абсолютной cwd в пределах прав ОС. Apache-2.0 Termux renderer остаётся отдельным будущим этапом.
-- Подготовлены [UX-документ](CLIENT_1_0_UX.md), машинно-проверяемый инвентарь 27 функциональных областей и 10 макетов. В 0.28.0 parity-тест проверяет все routes и командное покрытие; Windows unsigned terminal/composer подтверждены на 0.27.1.
-- Следующий gate: остальные реальные APK/EXE сценарии universal chat, dynamic capabilities, offline/revoke и Android terminal; затем typed Generative UI/Artifacts как отдельный этап.
+- Вход, регистрация, pairing и модель безопасности сохраняются; новая конфигурация получает Client 1.0, explicit legacy доступен.
+- Universal run использует `capability_catalog`/`capability_activate`, durable state и прежние ACL/approval policy.
+- Windows получил Run Center, Result/Diff/Files/CI/Terminal/Log, полный Ctrl+K и terminal dock справа/снизу.
+- Android получил Чаты/Проекты/Задачи/Ещё, живые результаты и shell с абсолютной cwd в пределах прав ОС. Termux GPL-3.0 renderer не включён без лицензионного решения.
+- Space 0.29.0 / schema v38 добавляет `present_result`, typed blocks и ревизии Artifacts без executable HTML/JS.
+- Следующий gate: реальные model-generated Artifacts, dock, universal capabilities, offline/revoke и Android terminal на опубликованных APK/EXE. Далее — безопасные обновления модулей.
 
 ## 2. P0 — стабилизация текущего релиза
 

@@ -187,7 +187,7 @@
       "id": "media.core",
       "area": "Медиа и документы",
       "routes": ["/s/[sid]/c/[cid]"],
-      "features": ["Файлы до 2 ГБ", "FFmpeg audio extraction", "Транскрибация", "TXT/JSON/SRT", "Отчёты", "PDF/OCR диапазоны", "Прогресс и отмена", "Восстановление задач", "Генерация изображений"],
+      "features": ["Файлы до 2 ГБ", "FFmpeg audio extraction", "Транскрибация", "TXT/JSON/SRT", "Typed Artifacts и ревизии", "PDF/OCR диапазоны", "Прогресс и отмена", "Восстановление задач", "Генерация изображений"],
       "target": "Автоматический pipeline по вложению; прогресс в чате; результат в панели Результат",
       "platforms": ["android", "windows"],
       "mock": "android-result.png; windows-chat.png"

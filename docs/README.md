@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.28.0**: **Client 1.0 по умолчанию для новой конфигурации** с командным покрытием всех 27 функциональных областей, Android/Windows с оптимизированной прокруткой, постоянными Windows ConPTY и SSH PTY, агентскими командами внутри ручной Linux SSH-сессии через `attach_job_id`, **полным доступом локального терминала**, composer без захвата фокуса, HTTPS webhook с JSON object/string. Space **0.26.0** использует SQLite schema **v37**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Явный выбор legacy сохраняется. Windows Release использует явный unsigned-режим без Authenticode. Реальные unsigned terminal и ввод чат подтверждены на Windows 0.27.1; остальная device-приёмка 0.28.0 продолжается.
+Актуально для **0.29.0**: Client 1.0 по умолчанию, **typed Artifacts с ревизиями**, живые результаты и Run Center, карточные проекты, Windows terminal dock справа/снизу, полный доступ локального терминала и исправленный composer. Space **0.29.0** использует SQLite schema **v38**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Explicit legacy сохраняется. Termux GPL-3.0 renderer не включён без отдельного лицензионного решения. Windows Release использует явный unsigned-режим без Authenticode. Device-приёмка новых Artifacts/dock продолжается.
 
 ## Документы
 

@@ -1,5 +1,6 @@
 /** API сервера Fugu Deck для приложения. Всё идёт через DeviceSession (DPoP + подписи). */
 import { uploadFile, type FileReader, type PickedFile, type Uploaded, type UploadOptions } from "./attachments";
+import { parseArtifact, parseArtifacts, type ArtifactBlock, type ArtifactRecord } from "./artifacts";
 import { argsHash } from "./crypto";
 import type { DeviceSession } from "./session";
 import type { DeviceTerminalJob, TerminalCapabilities } from "./terminal";
@@ -144,7 +145,7 @@ export class DeckApi {
     this.s.request<{ base: string; head: string; ahead_by: number; behind_by: number; files: { path: string; status: string; patch: string }[] }>("GET", `/api/workspace/repos/${enc(provider)}/diff?repo=${enc(repo)}&base=${enc(base)}&head=${enc(head)}`);
   workspaceCi = (provider: string, repo: string, ref = "") =>
     this.s.request<{ name: string; status: string; conclusion?: string; branch?: string; url: string; created_at: string }[]>("GET", `/api/workspace/repos/${enc(provider)}/ci?repo=${enc(repo)}&ref=${enc(ref)}`);
-  workspaceRuns = () => this.s.request<{ run_id: string; conversation_id: string; project_id: string; model: string; status: string; started_at: number; scenario: boolean; terminal: boolean }[]>("GET", "/api/workspace/runs");
+  workspaceRuns = () => this.s.request<{ run_id: string; conversation_id: string; project_id: string; model: string; status: string; started_at: number; finished_at?: number | null; scenario: boolean; terminal: boolean; step: number; pending_approvals: number; total_tokens: number; total_cost_usd: number; capabilities: string[] }[]>("GET", "/api/workspace/runs");
   terminalServers = (cid: string) => this.s.request<{ servers: { id: string; name?: string; host?: string }[] }>("GET", `/api/terminal/servers?cid=${enc(cid)}`);
   terminalExec = (value: { cid: string; server: string; command: string; why: string; preview?: string; session_id?: string; require_signature?: boolean }) =>
     this.s.request<{ run_id: string }>("POST", "/api/terminal/exec", value);
@@ -212,6 +213,12 @@ export class DeckApi {
   retry = (cid: string) => this.s.request<{ run_id: string }>("POST", `/api/conversations/${enc(cid)}/retry`);
   cancel = (rid: string) => this.s.request("POST", `/api/runs/${enc(rid)}/cancel`);
   mediaJobs = (cid: string) => this.s.request<MediaJob[]>("GET", `/api/conversations/${enc(cid)}/media-jobs`);
+  artifacts = async (cid: string): Promise<ArtifactRecord[]> => parseArtifacts(await this.s.request("GET", `/api/conversations/${enc(cid)}/artifacts`));
+  artifactRevisions = async (aid: string): Promise<{ artifact: ArtifactRecord; revisions: { revision: number; blocks: ArtifactBlock[]; created_at: number }[] }> => {
+    const value = await this.s.request<{ artifact: unknown; revisions: { revision: number; blocks: ArtifactBlock[]; created_at: number }[] }>("GET", `/api/artifacts/${enc(aid)}/revisions`);
+    const artifact = parseArtifact(value.artifact);
+    return { artifact, revisions: value.revisions.map((revision) => ({ ...revision, blocks: parseArtifact({ ...artifact, revision: revision.revision, blocks: revision.blocks }).blocks })) };
+  };
   cancelMedia = (jid: string) => this.s.request<MediaJob>("POST", `/api/media-jobs/${enc(jid)}/cancel`);
 
   /**

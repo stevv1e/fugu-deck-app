@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import { clientSection, clientSectionPath, type ClientSection } from "@/core/clientNavigation";
+import { prefs } from "@/platform/storage";
 import { clusterOfSid, parseSid } from "@/state/cluster";
 import { useClientExperience } from "@/state/clientExperience";
 import { useApi } from "@/state/hooks";
@@ -86,6 +87,19 @@ export function Client1DesktopShell({ children }: { children: ReactNode }) {
   const { api } = useApi(activeSid);
   const section = clientSection(pathname, typeof tab === "string" ? tab : "");
   const home = section === "home";
+  const [panelPosition, setPanelPosition] = useState<"right" | "bottom">("right");
+  const panelKey = `fd:client1-panel:${activeSid}:${chatCid || "workspace"}`;
+  useEffect(() => {
+    if (!activeSid) return;
+    void prefs.get<unknown>(panelKey, "right").then((value) => {
+      if (value === "bottom" || value === "right") setPanelPosition(value);
+    });
+  }, [panelKey, activeSid]);
+  const terminalBottom = panelOpen && panelTab === "terminal" && panelPosition === "bottom";
+  const changePanelPosition = (position: "right" | "bottom") => {
+    setPanelPosition(position);
+    void prefs.set(panelKey, position);
+  };
 
   const go = useCallback((path: string) => {
     if (sid) setLastSid(sid);
@@ -174,12 +188,17 @@ export function Client1DesktopShell({ children }: { children: ReactNode }) {
           </View>
         ) : null}
         {chatMatch ? <DesktopConversationSidebar sid={chatMatch[1]} cid={chatMatch[2]} onNewChat={() => void newChat()} /> : null}
-        <View style={styles.content}>
-          {actionError ? <Notice text={actionError} /> : null}
-          {children}
+        <View style={styles.center}>
+          <View style={styles.content}>
+            {actionError ? <Notice text={actionError} /> : null}
+            {children}
+          </View>
+          {chatMatch && panelOpen && terminalBottom ? <Client1ConversationPanel sid={chatMatch[1]} cid={chatMatch[2]} tab={panelTab} onTab={setPanelTab}
+            onClose={() => setPanelOpen(false)} width={panelWidth} position="bottom" onPosition={changePanelPosition}
+            onWidth={() => setPanelWidth((value) => value === 320 ? 400 : value === 400 ? 500 : 320)} /> : null}
         </View>
-        {chatMatch && panelOpen ? <Client1ConversationPanel sid={chatMatch[1]} cid={chatMatch[2]} tab={panelTab} onTab={setPanelTab}
-          onClose={() => setPanelOpen(false)} width={panelWidth}
+        {chatMatch && panelOpen && !terminalBottom ? <Client1ConversationPanel sid={chatMatch[1]} cid={chatMatch[2]} tab={panelTab} onTab={setPanelTab}
+          onClose={() => setPanelOpen(false)} width={panelWidth} position="right" onPosition={changePanelPosition}
           onWidth={() => setPanelWidth((value) => value === 320 ? 400 : value === 400 ? 500 : 320)} /> : null}
         {chatMatch && !panelOpen ? <Client1PanelReopen onPress={() => setPanelOpen(true)} /> : null}
       </View>
@@ -215,6 +234,7 @@ const styles = StyleSheet.create({
   navLabel: { fontSize: 12, fontWeight: "500", flex: 1 },
   command: { minHeight: 33, marginTop: 12, borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   sidebarBottom: { marginTop: "auto", paddingTop: 10, borderTopWidth: 1, borderTopColor: "#ffffff12", gap: 3 },
+  center: { flex: 1, minWidth: 0, minHeight: 0, flexDirection: "column" },
   content: { flex: 1, minWidth: 0, minHeight: 0 },
   statusbar: { height: CLIENT1_TOKENS.statusbarHeight, borderTopWidth: 1, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 8 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },

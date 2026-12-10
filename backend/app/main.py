@@ -775,7 +775,10 @@ async def workspace_runs(u: dict = Me):
             continue
         out.append({"run_id": run.id, "conversation_id": run.conversation_id, "project_id": run.project_id,
                     "model": run.model, "status": run.status, "started_at": run.started_at,
-                    "scenario": bool(run.scenario), "terminal": run.model == "terminal"})
+                    "scenario": bool(run.scenario), "terminal": run.model == "terminal",
+                    "step": run.step, "pending_approvals": len(run.approvals),
+                    "total_tokens": run.total_tokens, "total_cost_usd": run.total_cost_usd,
+                    "finished_at": run.finished_at, "capabilities": list(run.state.get("capabilities") or [])})
     return out[:100]
 
 
@@ -1509,6 +1512,24 @@ async def get_conv(cid: str, before: int | None = Query(default=None, ge=1),
     c["messages"] = items
     c["has_more"] = bool(limit is not None and items and await db().has_messages_before(cid, items[0]["id"]))
     return c
+
+
+@app.get("/api/conversations/{cid}/artifacts")
+async def conversation_artifacts(cid: str, u: dict = Me):
+    await conv_access(u, cid)
+    return {"artifacts": await db().list_artifacts(cid)}
+
+
+@app.get("/api/artifacts/{aid}/revisions")
+async def artifact_revisions(aid: str, u: dict = Me):
+    artifact = await db().get_artifact(aid)
+    if not artifact:
+        raise HTTPException(404, "Artifact не найден")
+    await conv_access(u, artifact["conversation_id"])
+    rows = await db().artifact_revisions(aid)
+    for row in rows:
+        row["blocks"] = json.loads(row["blocks"])
+    return {"artifact": artifact, "revisions": rows}
 
 
 SAFE = re.compile(r"[^\w.\-() ]+", re.UNICODE)

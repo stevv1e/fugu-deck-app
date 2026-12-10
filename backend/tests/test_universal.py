@@ -127,7 +127,7 @@ async def test_existing_conversations_migrate_as_legacy(tmp_path):
     await db.connect()
     created = await db.create_conversation("sakana:x", "general", None)
     assert created["mode"] == "legacy"
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 37
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 38
     await db.close()
 
 

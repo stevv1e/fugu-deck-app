@@ -37,5 +37,5 @@ async def test_sync_revision_is_atomic_and_migrates_existing_envelope(tmp_path):
     await db.close()
 
     con = sqlite3.connect(path)
-    assert con.execute("SELECT v FROM schema_version").fetchone()[0] == 37
+    assert con.execute("SELECT v FROM schema_version").fetchone()[0] == 38
     con.close()

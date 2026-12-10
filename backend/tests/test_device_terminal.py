@@ -332,7 +332,7 @@ async def test_terminal_migration_is_limited_to_exact_legacy_agent(tmp_path):
 
     await db.connect()
     assert "terminal" in (await db.get_agent("fugu"))["tools"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 37
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 38
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook"]',))
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("UPDATE schema_version SET v=35")

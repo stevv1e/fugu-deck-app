@@ -1,6 +1,6 @@
 # Acceptance matrix Fugu Deck
 
-Снимок: 10.12.2026, приложение **0.28.0**, Space **0.26.0**, SQLite schema **v37**, Keyguard **0.17.2**, Control Plane **0.16.0**, Space Operator **0.14.0**; Windows Release использует явный unsigned-режим без Authenticode. На Windows 0.27.1 пользователь подтвердил unsigned terminal и ввод в чат после выполнения. В 0.28.0 Client 1.0 становится default для новой конфигурации; все 27 областей инвентаря покрыты реальными routes и общим каталогом команд. Explicit legacy сохраняется. Android absolute cwd и остальная device matrix продолжают приёмку.
+Снимок: 10.12.2026, приложение **0.29.0**, Space **0.29.0**, SQLite schema **v38**, Keyguard **0.17.2**, Control Plane **0.16.0**, Space Operator **0.14.0**; Windows Release использует явный unsigned-режим без Authenticode. Client 1.0 и Windows terminal/composer подтверждены ранее. В 0.29.0 добавлены typed Artifacts с ревизиями, живой Run Center, карточные проекты и Windows terminal dock. Backend/API/TypeScript тесты зелёные; реальные model-generated Artifacts и dock на опубликованных клиентах ожидают приёмки. Termux GPL renderer не включён.
 
 Матрица не заменяет тесты и не выдаёт их за проверку на устройстве. `PASS` означает, что указанный уровень проверки действительно выполнен; `PENDING` — сценарий ещё нужно выполнить на опубликованных APK/EXE. Пароли, токены, device IDs, invite/pairing secrets и содержимое чатов в результаты не вносятся.
 
@@ -8,6 +8,7 @@
 
 | Область | Проверено | Результат |
 | --- | --- | --- |
+| Visual UX и typed Artifacts 0.29.0 | Backend **182 passed / 1 skipped**, mobile **102 passed / 5 skipped**, Windows **35 passed**, TypeScript, lint и web export. Проверены schema v38, revision 1→2 и API history, foreign attachment/self-reference/unknown HTML rejection, все 11 client block types. Run Center использует server step/usage/capabilities/pending approvals; dock и project cards typecheck/lint | PASS автоматически; live model Artifact, revisions UI и dock на APK/EXE PENDING |
 | Release и rollout 0.28.0 | [Release v0.28.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.28.0): [Windows Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/48636543904) и [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/48636543917) success. APK 54353139 bytes, SHA-256 `b4cffd70…9244`, cert совпадает; EXE 88364707 bytes, SHA-256 `e5545fd8…d6f1`. Скачанные assets, Ed25519 manifests и `SHA256SUMS.txt` round-trip проверены. GitOps `b4acd8b` Synced/Healthy; Control Plane latest 0.28.0 / previous 0.27.1. Production Space остаётся `sha256:af21b09c…8f65`. Обе публичные страницы и changelog содержат 0.28.0 | PASS release/rollout; реальная Client 1.0 матрица PENDING |
 | Client 1.0 feature parity 0.28.0 | Mobile **100 passed / 5 skipped**, Windows **35 passed**, backend **180 passed / 1 skipped**, TypeScript, lint и web export. [Validate](https://github.com/stevv1e/fugu-deck-app/actions/runs/48635304536), [Windows main](https://github.com/stevv1e/fugu-deck-app/actions/runs/48635304715), [Android main](https://github.com/stevv1e/fugu-deck-app/actions/runs/48635304531) success. UX verifier: **27 areas / 33 route patterns / 10 screens**. Машинный тест читает `inventory.json`: все **27/27** областей представлены в `clientCommands`, каждый inventory route существует. `DEFAULT_CLIENT_EXPERIENCE=client1`, explicit `legacy` normalization сохранён | PASS автоматически; реальная навигация и universal capabilities на Android/Windows PENDING |
 | Release и rollout 0.27.1 | [Release v0.27.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.27.1): [Windows Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/48628341218) и [Android Release](https://github.com/stevv1e/fugu-deck-app/actions/runs/48628340799) success. APK 54349043 bytes, SHA-256 `7f551862…48cb`, cert совпадает; EXE 88364244 bytes, SHA-256 `43c50774…3e45`. Скачанные assets, Ed25519 manifests и `SHA256SUMS.txt` round-trip проверены. GitOps `0937244` Synced/Healthy; Control Plane latest 0.27.1 / previous 0.27.0. Production Space остаётся `sha256:af21b09c…8f65`. Обе публичные страницы и changelog содержат 0.27.1 | PASS release/rollout и реальные Windows unsigned/composer |
@@ -78,34 +79,35 @@
 
 | Сценарий | Автоматическая основа | Android | Windows |
 | --- | --- | --- | --- |
-| Client 1.0: fresh default, universal chat, dynamic Git/Drive/terminal, explicit legacy compatibility, результаты, панели, Ctrl+K и Back | 27/27 parity test, mobile 100 / 5 skipped, Windows 35, backend 180 / 1 skipped | PENDING на 0.28.0 | PENDING на 0.28.0; unsigned terminal/composer подтверждены на 0.27.1 |
+| Client 1.0: fresh default, universal chat, dynamic Git/Drive/terminal, explicit legacy compatibility, результаты, панели, Ctrl+K и Back | 27/27 parity test, mobile 100 / 5 skipped, Windows 35, backend 180 / 1 skipped | PENDING на 0.29.0 | PENDING на 0.29.0; unsigned terminal/composer подтверждены на 0.27.1 |
+| Artifacts: model present_result, все typed blocks, ревизии, live refresh и ссылки; Run Center stop/resume; Windows dock right/bottom | Backend 182 / 1 skipped, mobile 102 / 5 skipped, schema v38/API/parser tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
 | Pairing: положительный путь и обязательный `device_approve` | mobile/platform tests | Подтверждён ранее; повторить на 0.25.8 | Подтверждён ранее; повторить на 0.25.8 |
-| Pairing: неверный и истёкший код, повтор и отмена | mobile/control-plane negative tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Windows Hello после pairing, повторный PIN/биометрический вход и recovery | PKCE/AIA unit tests; нужен реальный ПК | Не применимо | PENDING на 0.28.0 |
-| Повторный запуск и DPoP refresh без браузера | session/core tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Revoke устройства и восстановление новым pairing | integration tests отзыва и повторной регистрации | PENDING на 0.28.0 | PENDING на 0.28.0 |
+| Pairing: неверный и истёкший код, повтор и отмена | mobile/control-plane negative tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Windows Hello после pairing, повторный PIN/биометрический вход и recovery | PKCE/AIA unit tests; нужен реальный ПК | Не применимо | PENDING на 0.29.0 |
+| Повторный запуск и DPoP refresh без браузера | session/core tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Revoke устройства и восстановление новым pairing | integration tests отзыва и повторной регистрации | PENDING на 0.29.0 | PENDING на 0.29.0 |
 | Личные и общие пространства, проекты и участники | navigation/team tests | Общие данные подтверждены ранее; повторить на 0.25.8 | Общие данные подтверждены ранее; повторить на 0.25.8 |
-| Чат, streaming, остановка ответа и multi-model | backend/mobile tests | Модели подтверждены ранее; полный сценарий PENDING на 0.28.0 | Модели подтверждены ранее; полный сценарий PENDING на 0.28.0 |
-| Переключатель Инжиниринг/Общение с историей и возвратом исходного проекта | backend migration/move test и typecheck | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Webhook: сохранение с подписью endpoint, ручная отправка, агент и смена/удаление подключения | backend/mobile/keyguard tests; ручной JSON string ранее получил HTTP 200 | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Drive: read, write и create folder | backend tests с моками API | Create folder подтверждён ранее; read/write PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Media больше 250 МБ: загрузка, отмена и восстановление частей | chunk upload tests и production worker 582 МБ | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| PDF/OCR: диапазон, прогресс по страницам, удалённая отмена и восстановление | backend/worker/keyguard tests и mobile timeline test | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Windows file picker, drag-and-drop, несколько файлов, Unicode, открытие и сохранение | Electron file bridge tests и chunked upload tests | Не применимо | PENDING на 0.28.0 |
-| Обновление с сохранением состояния, неверная подпись/hash и отмена | update manifest tests и Windows update bridge tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Beta channel и явный rollback на предыдущий stable | отдельные signed-manifest и Windows IPC tests | Beta update PENDING; downgrade поверх не поддерживается ОС | PENDING на 0.28.0 |
+| Чат, streaming, остановка ответа и multi-model | backend/mobile tests | Модели подтверждены ранее; полный сценарий PENDING на 0.29.0 | Модели подтверждены ранее; полный сценарий PENDING на 0.29.0 |
+| Переключатель Инжиниринг/Общение с историей и возвратом исходного проекта | backend migration/move test и typecheck | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Webhook: сохранение с подписью endpoint, ручная отправка, агент и смена/удаление подключения | backend/mobile/keyguard tests; ручной JSON string ранее получил HTTP 200 | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Drive: read, write и create folder | backend tests с моками API | Create folder подтверждён ранее; read/write PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Media больше 250 МБ: загрузка, отмена и восстановление частей | chunk upload tests и production worker 582 МБ | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| PDF/OCR: диапазон, прогресс по страницам, удалённая отмена и восстановление | backend/worker/keyguard tests и mobile timeline test | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Windows file picker, drag-and-drop, несколько файлов, Unicode, открытие и сохранение | Electron file bridge tests и chunked upload tests | Не применимо | PENDING на 0.29.0 |
+| Обновление с сохранением состояния, неверная подпись/hash и отмена | update manifest tests и Windows update bridge tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Beta channel и явный rollback на предыдущий stable | отдельные signed-manifest и Windows IPC tests | Beta update PENDING; downgrade поверх не поддерживается ОС | PENDING на 0.29.0 |
 | Authenticode: доверенный publisher, NotSigned/чужой publisher, rollback на подписанный stable | Electron tests и CI-политика; текущий 0.25.8 намеренно unsigned | Не применимо | PENDING на будущем подписанном EXE |
-| Официальный и custom Git module, сетевые блокировки и журнал | module sandbox/signature/journal tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| E2EE в обе стороны, offline merge, удаление, неверная/сменённая фраза, потеря конверта и конфликт версий | E2EE v2 round-trip, vector clocks, tombstones, resolution, atomic revision и DPAPI tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Локальный терминал: ручной read/write без approval, optional manual signature, подпись write/danger модели, cwd, вывод, stop/timeout, offline и revoke | Backend/mobile/Windows tests 0.25.8: origin, owner-only, риски и политика устройства | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Агент без подтверждения: отдельный переключатель, unsigned write/danger, attached SSH, revoke, default-deny и сохранение read-only/cwd/allowlist | Backend 180 / 1 skipped, mobile 95 / 5 skipped, Windows 34 tests; server wait/broker/native тройная проверка | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| Полный доступ 0.27.x: unsigned manual/agent danger, attached SSH, любая cwd Windows, абсолютная cwd Android, сброс старых preferences; composer после done/cancelled/error | Mobile 99 / 5 skipped, Windows 35 tests, unrestricted policy, serialization, focus и final-run regressions | PENDING на 0.28.0 | PASS unsigned/composer на 0.27.1; cwd/stop/revoke PENDING на 0.28.0 |
+| Официальный и custom Git module, сетевые блокировки и журнал | module sandbox/signature/journal tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| E2EE в обе стороны, offline merge, удаление, неверная/сменённая фраза, потеря конверта и конфликт версий | E2EE v2 round-trip, vector clocks, tombstones, resolution, atomic revision и DPAPI tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Локальный терминал: ручной read/write без approval, optional manual signature, подпись write/danger модели, cwd, вывод, stop/timeout, offline и revoke | Backend/mobile/Windows tests 0.25.8: origin, owner-only, риски и политика устройства | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Агент без подтверждения: отдельный переключатель, unsigned write/danger, attached SSH, revoke, default-deny и сохранение read-only/cwd/allowlist | Backend 180 / 1 skipped, mobile 95 / 5 skipped, Windows 34 tests; server wait/broker/native тройная проверка | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| Полный доступ 0.27.x: unsigned manual/agent danger, attached SSH, любая cwd Windows, абсолютная cwd Android, сброс старых preferences; composer после done/cancelled/error | Mobile 99 / 5 skipped, Windows 35 tests, unrestricted policy, serialization, focus и final-run regressions | PENDING на 0.29.0 | PASS unsigned/composer на 0.27.1; cwd/stop/revoke PENDING на 0.29.0 |
 | Windows ConPTY/OpenSSH: ввод, `Get-Command ssh`, `ssh -V`, host key (`yes`), пароль, `cd`/`pwd`, `exit`, cwd и scrollback | 31 Windows tests, активный PTY input, минимальный PATH и `ProgramData`; реальный ПК обязателен | Не применимо | PASS Malaysia на 0.25.8; второй узел PENDING |
 | Совместная сессия: пользователь подключается, агент выполняет команды через `attach_job_id`, parent не закрывается, подпись write/danger | Backend 178 / 1 skipped и Windows 33 tests; реальная Linux SSH-сессия на опубликованном 0.25.9 | Не применимо | PASS read и active parent на 0.25.9; write/danger и stop PENDING |
-| Живой вывод локальной и attached SSH-команды без Alt+Tab, сохранение позиции при чтении scrollback | Mobile 94 / 5 skipped, Windows 33 tests, repaint/bottom-lock regression, TypeScript/lint/web export | Не применимо | PENDING на 0.28.0 |
+| Живой вывод локальной и attached SSH-команды без Alt+Tab, сохранение позиции при чтении scrollback | Mobile 94 / 5 skipped, Windows 33 tests, repaint/bottom-lock regression, TypeScript/lint/web export | Не применимо | PENDING на 0.29.0 |
 | Агент видит открытую локальную сессию через `terminal_jobs`/`terminal_read` и не путает её с SSH Gateway | Backend 175 / 1 skipped и production job `running`; live-ответ модели после rollout | PENDING на main-41feb1ce2306 | PENDING на main-41feb1ce2306 |
-| Persistent SSH: подключение, ручная команда без JWS, подпись модели, `cd`/`pwd`, idle/stop/revoke | Backend origin tests, Go race/vet и owner-only gateway checks; нужен реальный SSH-сервер | PENDING на 0.28.0 | PENDING на 0.28.0 |
-| База знаний: источник, ревизия, fresh/stale/unavailable и ручная пометка | FTS5/BM25 и source-check tests | PENDING на 0.28.0 | PENDING на 0.28.0 |
+| Persistent SSH: подключение, ручная команда без JWS, подпись модели, `cd`/`pwd`, idle/stop/revoke | Backend origin tests, Go race/vet и owner-only gateway checks; нужен реальный SSH-сервер | PENDING на 0.29.0 | PENDING на 0.29.0 |
+| База знаний: источник, ревизия, fresh/stale/unavailable и ручная пометка | FTS5/BM25 и source-check tests | PENDING на 0.29.0 | PENDING на 0.29.0 |
 
 ## 3. Порядок ручного прогона
 
@@ -114,10 +116,11 @@
 3. На одном и том же пространстве проверить чат, модели, Drive и вложения на обоих устройствах.
 4. Для media использовать файл больше 250 МБ; отдельно проверить отмену, обрыв и возобновление.
 5. Проверить модули и E2EE, включая неверную фразу и одновременные offline-изменения.
-6. В терминале проверить ручной read/write без approval, включение «Подпись ручных команд», обязательную подпись write/danger модели и невозможность подмены `origin`; отдельно проверить запрет write в режиме `read`.
-7. На Windows выполнить `Get-Command ssh`, `ssh -V`, `cd $env:TEMP`, `pwd`, проверить повторный ввод/Ctrl+C/scrollback; через локальный OpenSSH подключиться к двум узлам, ответить `yes`, ввести пароль/использовать ключ, выполнить команду и выйти через `exit`; на SSH Gateway проверить persistent `cd`/`pwd`, ручной journal `manual=true`, подпись модели, stop/idle.
-8. Вручную подключиться к Linux SSH-узлу, затем попросить агента выполнить read и write через `attach_job_id`: убедиться, что команды выполняются внутри той же сессии, parent остаётся активным, write требует подпись, stop attached не закрывает parent.
-9. Проверить offline/revoke и отсутствие новых задач, затем Client 1.0 default, все 27 областей через навигацию/Ctrl+K и совместимость explicit legacy.
-10. Заменить `PENDING` фактическим результатом; при ошибке завести issue и не помечать сценарий успешным.
+6. В локальном терминале проверить ручной и агентский read/write/danger без approval, любую существующую cwd Windows и абсолютную cwd Android, stop/timeout/journal и невозможность подмены `origin`.
+7. На Windows выполнить `Get-Command ssh`, `ssh -V`, `cd $env:TEMP`, `pwd`, повторный ввод/Ctrl+C/scrollback; через OpenSSH подключиться к двум узлам, проверить host key, пароль/ключ и `exit`; на SSH Gateway проверить persistent cwd, подписи модели и stop/idle.
+8. Вручную подключиться к Linux SSH-узлу, затем выполнить read/write через `attach_job_id`: parent остаётся активным, approval не появляется, stop attached не закрывает parent.
+9. Попросить агента создать `present_result` с таблицей, графиком и источником, затем новую ревизию. Проверить Android/Windows Results, переключение ревизий, live refresh, Run Center stop/resume и Windows dock right/bottom.
+10. Проверить offline/revoke и отсутствие новых задач, затем Client 1.0 default, все 27 областей через навигацию/Ctrl+K и совместимость explicit legacy.
+11. Заменить `PENDING` фактическим результатом; при ошибке завести issue и не помечать сценарий успешным.
 
 P0 считается завершённым только после заполнения этой таблицы фактическими результатами и успешного повторного CI без ручных обходов.

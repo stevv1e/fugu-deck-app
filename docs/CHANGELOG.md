@@ -2,6 +2,19 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.29.0 / Space 0.29.0 / SQLite v38 — 10 декабря 2026
+
+- **Typed Artifacts:** инструмент `present_result` создаёт и обновляет сохраняемые результаты. Поддержаны markdown, table, chart, form, diff, file, terminal, approval, media, source и artifact references. HTML/JavaScript и неизвестные блоки отклоняются.
+- SQLite schema v38 хранит текущие Artifacts и все ревизии. API возвращает список и историю; ссылки на вложения/media проверяются по чату. Клиент повторно валидирует каждый блок.
+- Результаты Android/Windows отображают ревизии, таблицы, bar charts, diff, интерактивные локальные формы, файлы и источники. Список Artifacts/media обновляется каждые 4 секунды; Artifacts доступны и в правой панели чата.
+- **Run Center:** реальные шаги, токены, стоимость, capabilities, pending approvals, stop и resume; добавлены сводные счётчики вместо только технического списка.
+- **Проекты:** реальные метрики проектов/заметок/репозиториев, карточная сетка и быстрые Workspace/Знания/Расписания.
+- **Windows Workspace:** терминал можно закрепить справа или снизу; выбор сохраняется для рабочего контекста. Desktop TopBar стал компактнее.
+- Termux renderer не включён: официальные `terminal-view`/`terminal-emulator` имеют GPL-3.0, а не Apache-2.0; добавление требует отдельного лицензионного решения. Текущий Android native shell продолжает работать.
+- Проверки: backend **182 passed / 1 skipped**, mobile **102 passed / 5 skipped**, Windows **35 passed**, TypeScript, lint и web export. Реальные model-generated Artifact и dock на опубликованных клиентах требуют device-приёмки.
+
+[Release 0.29.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.29.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.0/Fugu-Deck-Android-0.29.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.0/Fugu-Deck-Setup-0.29.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.0/SHA256SUMS.txt)
+
 ## 0.28.0 — 10 декабря 2026
 
 - **Client 1.0 становится основным интерфейсом для новой конфигурации.** Явно сохранённый выбор «Прежний» не меняется; вернуть legacy можно в параметрах или из статусной строки Windows.

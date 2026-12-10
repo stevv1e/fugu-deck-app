@@ -491,6 +491,29 @@ SCHEMA = [
     """
     ALTER TABLE device_terminal_jobs ADD COLUMN attach_job_id TEXT NOT NULL DEFAULT '';
     """,
+    # v38: сохраняемые typed UI Artifacts и их ревизии; только структурированные данные, без executable HTML/JS
+    """
+    CREATE TABLE IF NOT EXISTS artifacts (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        blocks TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_artifacts_conv ON artifacts(conversation_id,updated_at);
+    CREATE TABLE IF NOT EXISTS artifact_revisions (
+        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        blocks TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        PRIMARY KEY (artifact_id,revision)
+    );
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
@@ -1003,6 +1026,61 @@ class Database:
         return await self._all(
             "SELECT id,filename,mime,size,created_at,origin FROM attachments WHERE conversation_id=? ORDER BY created_at",
             (cid,),
+        )
+
+    # --- typed UI artifacts ---
+    @staticmethod
+    def _artifact(row: dict | None) -> dict | None:
+        if row:
+            row["blocks"] = json.loads(row["blocks"])
+        return row
+
+    async def save_artifact(self, user_id: str, cid: str, project_id: str, title: str, kind: str,
+                            blocks: list[dict], artifact_id: str = "") -> dict:
+        assert self.conn
+        await self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            existing = await self._one("SELECT * FROM artifacts WHERE id=?", (artifact_id,)) if artifact_id else None
+            if artifact_id and not existing:
+                raise ValueError("Artifact не найден")
+            if existing and (existing["conversation_id"] != cid or existing["user_id"] != user_id):
+                raise ValueError("Artifact принадлежит другому чату или пользователю")
+            aid = artifact_id or new_id()
+            revision = int(existing["revision"]) + 1 if existing else 1
+            now = time.time()
+            created_at = existing["created_at"] if existing else now
+            payload = json.dumps(blocks, ensure_ascii=False)
+            if existing:
+                await self.conn.execute(
+                    "UPDATE artifacts SET title=?,kind=?,revision=?,blocks=?,updated_at=? WHERE id=?",
+                    (title, kind, revision, payload, now, aid),
+                )
+            else:
+                await self.conn.execute(
+                    "INSERT INTO artifacts (id,user_id,conversation_id,project_id,title,kind,revision,blocks,created_at,updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (aid, user_id, cid, project_id, title, kind, revision, payload, created_at, now),
+                )
+            await self.conn.execute(
+                "INSERT INTO artifact_revisions (artifact_id,revision,blocks,created_at) VALUES (?,?,?,?)",
+                (aid, revision, payload, now),
+            )
+            await self.conn.commit()
+        except Exception:
+            await self.conn.rollback()
+            raise
+        return await self.get_artifact(aid)
+
+    async def get_artifact(self, aid: str) -> dict | None:
+        return self._artifact(await self._one("SELECT * FROM artifacts WHERE id=?", (aid,)))
+
+    async def list_artifacts(self, cid: str) -> list[dict]:
+        rows = await self._all("SELECT * FROM artifacts WHERE conversation_id=? ORDER BY updated_at DESC LIMIT 100", (cid,))
+        return [self._artifact(row) for row in rows]
+
+    async def artifact_revisions(self, aid: str) -> list[dict]:
+        return await self._all(
+            "SELECT artifact_id,revision,blocks,created_at FROM artifact_revisions WHERE artifact_id=? ORDER BY revision DESC", (aid,)
         )
 
     # --- media jobs ---

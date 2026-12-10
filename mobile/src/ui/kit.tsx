@@ -92,7 +92,7 @@ export function TopBar({ title, back, right }: { title: string; back?: boolean; 
         <View style={[s.topBtn, desktop ? s.topBtnDesktop : null]} />
       )}
       <View style={{ flex: 1, paddingHorizontal: 12 }}>
-        <Txt kind={desktop ? "title" : "h2"} numberOfLines={1} style={desktop ? { fontSize: 23, lineHeight: 29 } : { textAlign: "center", fontSize: 17 }}>
+        <Txt kind={desktop ? "title" : "h2"} numberOfLines={1} style={desktop ? { fontSize: 20, lineHeight: 26 } : { textAlign: "center", fontSize: 17 }}>
           {title}
         </Txt>
         {desktop ? <Txt kind="small">Пространство Fugu Deck</Txt> : null}
@@ -321,7 +321,7 @@ export function errText(e: unknown): string {
 
 const s = StyleSheet.create({
   top: { height: 56, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, borderBottomWidth: 1 },
-  topDesktop: { height: 82, paddingHorizontal: 28 },
+  topDesktop: { height: 64, paddingHorizontal: 24 },
   topBtn: { width: 36, minHeight: 36, justifyContent: "center" },
   topBtnDesktop: { width: 38, minHeight: 38, borderWidth: 1, borderRadius: 9, alignItems: "center" },
 });

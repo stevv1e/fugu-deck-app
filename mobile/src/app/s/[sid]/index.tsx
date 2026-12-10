@@ -14,6 +14,7 @@ import { useServers } from "@/state/servers";
 import { Btn, Card, Chip, Empty, errText, Field, IconBtn, Loading, Notice, Row, TopBar, Txt } from "@/ui/kit";
 import { ModeSwitch, TalkChats, useMode } from "@/ui/Modes";
 import { SectionHeading } from "@/ui/SectionHeading";
+import { useDesktopLayout } from "@/ui/useDesktopLayout";
 import { useTheme } from "@/ui/theme";
 
 export default function Projects() {
@@ -21,6 +22,8 @@ export default function Projects() {
   const { sid } = useLocalSearchParams<{ sid: string }>();
   const { get } = useServers();
   const { experience } = useClientExperience();
+  const client1 = experience === "client1";
+  const desktop = useDesktopLayout();
   const rec = get(sid);
   const { api, error: apiError } = useApi(sid);
   const { data, error, loading, reload } = useLoad(useCallback(() => api?.projects() ?? null, [api]));
@@ -134,14 +137,25 @@ export default function Projects() {
           text="Отдельные чаты, память, репозитории и автоматизация для каждой задачи."
           right={<Chip text={rec.device.user.display_name || rec.device.user.username} color={p.ok} />}
         />
+        {client1 && data ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {[
+            ["проектов", data.length],
+            ["заметок", data.reduce((sum, project) => sum + Number(project.memories || 0), 0)],
+            ["репозиториев", data.reduce((sum, project) => sum + (project.repos?.length || 0), 0)],
+          ].map(([label, value]) => <Card key={String(label)} style={{ flex: 1, minWidth: 150, padding: 14, gap: 4 }}>
+            <Txt kind="label">{label}</Txt><Txt kind="title" style={{ fontSize: 22 }}>{String(value)}</Txt>
+          </Card>)}
+        </View> : null}
         {apiError ? <Notice text={apiError} /> : null}
         {error ? <Notice text={error} /> : null}
         {!data && !error && !apiError ? <Loading /> : null}
         {data && data.length === 0 ? <Empty title="Проектов пока нет" text="Создайте первый — в нём будут чаты, память и участники." /> : null}
+        <View style={{ flexDirection: client1 && desktop ? "row" : "column", flexWrap: "wrap", gap: 12 }}>
         {data?.map((pr: Project) => (
           <Card key={pr.id} onPress={() => (armed?.id === pr.id ? setArmed(null) : router.push(`/s/${sid}/p/${pr.id}`))}
             onLongPress={canRename(pr) || canDelete(pr) ? () => setArmed({ id: pr.id, mode: "menu" }) : undefined}
-            accent={armed?.id === pr.id ? p.accent2 : p.accent}>
+            accent={armed?.id === pr.id ? p.accent2 : p.accent}
+            style={client1 && desktop ? { width: "49%", flexGrow: 1, minHeight: 150 } : undefined}>
             <Row style={{ justifyContent: "space-between" }}>
               <Txt kind="h2" numberOfLines={1} style={{ flex: 1 }}>
                 {pr.name}
@@ -156,6 +170,11 @@ export default function Projects() {
             <Txt kind="small">
               чатов: {String(pr.conversations ?? 0)} · памяти: {String(pr.memories ?? 0)}
             </Txt>
+            {client1 ? <Row gap={6} style={{ flexWrap: "wrap" }}>
+              <Btn small kind="ghost" title="Workspace" onPress={() => router.push(`/s/${sid}/workspace?project=${pr.id}`)} />
+              <Btn small kind="ghost" title="Знания и источники" onPress={() => router.push(`/s/${sid}/kb/${pr.id}`)} />
+              <Btn small kind="ghost" title="Расписания" onPress={() => router.push(`/s/${sid}/sched/${pr.id}`)} />
+            </Row> : null}
             {armed?.id === pr.id && armed.mode === "menu" ? (
               <Row gap={6} style={{ flexWrap: "wrap" }}>
                 {canRename(pr) ? <Btn title="Переименовать" small kind="ghost" onPress={() => { setNewName(pr.name); setArmed({ id: pr.id, mode: "rename" }); }} /> : null}
@@ -185,6 +204,7 @@ export default function Projects() {
             ) : null}
           </Card>
         ))}
+        </View>
         {err && !creating ? <Notice text={err} /> : null}
         {note ? <Notice kind="ok" text={note} /> : null}
         {data && data.some((x) => canRename(x) || canDelete(x)) ? <Txt kind="small">Удерживайте проект, чтобы переименовать или удалить его.</Txt> : null}

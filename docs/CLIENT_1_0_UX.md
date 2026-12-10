@@ -115,9 +115,9 @@ Read-only действия следуют настройкам агента. Wri
 - **Терминал**;
 - **Журнал**.
 
-Пользователь может закрыть панель, изменить её ширину или открыть содержимое на весь Workspace. Раскладка сохраняется отдельно для проекта.
+Пользователь может закрыть панель, изменить её ширину или открыть содержимое на весь Workspace. С 0.29.0 terminal переключается справа/снизу, выбор сохраняется для рабочего контекста.
 
-Терминал может располагаться справа или снизу. Windows использует настоящий `xterm.js` поверх постоянной ConPTY-сессии: потоковый вывод, курсор, `cd`, shell state, история ввода, Ctrl+C и восстановление scrollback при переходе между панелями. SSH использует тот же `xterm.js` поверх persistent PTY в SSH Gateway: выбор сервера, `session_id`, удалённый `cwd` и история. Также доступны Android device jobs при удалённом управлении. Ручной и агентский запуск используют один существующий журнал. Write/danger-команды модели требуют подписи; ручной ввод владельца по умолчанию выполняется без неё, а **«Подпись ручных команд»** возвращает подтверждение. Ограничения режима устройства, cwd и allowlist сохраняются. Команда, устройство, cwd, shell, риск и таймаут видны перед запуском; первый Enter попадает в shell только после обычного job flow и approval, если он требуется. Пока процесс активен, последующий ввод передаётся ему для host key/пароля; после завершения снова требуется новый job.
+Терминал использует настоящий `xterm.js` поверх постоянной ConPTY: потоковый вывод, курсор, `cd`, shell state, история, Ctrl+C и scrollback. SSH использует persistent PTY в SSH Gateway. Локальный терминал работает в утверждённом полном доступе без approval/read-only/allowlist/cwd-ограничений; SSH Gateway сохраняет свои подписи. Технические timeout, stop, риск и журнал остаются.
 
 Горячие клавиши:
 
@@ -128,15 +128,15 @@ Read-only действия следуют настройкам агента. Wri
 
 ## 7. Android Terminal и результаты
 
-Терминал открывается из чата, Workspace и «Ещё». Верхняя строка содержит вкладки «Устройство» и «SSH». Для устройства явно показываются online/offline, app-private ограничение и профиль разрешений.
+Терминал открывается из чата, Workspace и «Ещё». Верхняя строка содержит вкладки «Устройство» и «SSH». Native shell поддерживает полный доступ и абсолютную cwd в пределах прав приложения ОС, без root.
 
-В новой реализации планируется использовать Apache-2.0 `terminal-view` и `terminal-emulator` из Termux как renderer. Это не означает встраивание полного Termux, Linux-пакетов, root или произвольного доступа к файлам Android.
+Termux `terminal-view`/`terminal-emulator` не включены: опубликованные пакеты имеют GPL-3.0, а не Apache-2.0. Интеграция требует отдельного лицензионного решения; текущий shell не выдаётся за Termux renderer.
 
-Результаты документов и медиа открываются полноэкранно: прогресс/отмена во время обработки, затем содержимое, источники, экспорт и возврат в исходный чат.
+Результаты документов, media и typed Artifacts открываются полноэкранно: прогресс/отмена, ревизии, таблицы, графики, формы, источники, файлы и возврат в исходный чат.
 
 ## 8. Generative UI и Artifacts
 
-Будущий серверный протокол может передавать только зарегистрированные блоки: markdown, table, chart, form, diff, file, terminal reference, approval, media, source evidence и artifact reference.
+С Space 0.29.0 `present_result` передаёт только зарегистрированные блоки: markdown, table, chart, form, diff, file, terminal reference, approval, media, source evidence и artifact reference. SQLite v38 сохраняет текущую версию и ревизии.
 
 Модель может:
 
@@ -207,14 +207,14 @@ Android:
 
 ## 12. Статус реализации
 
-В **0.28.0** Client 1.0 включён по умолчанию для новой конфигурации, а все 27 областей закреплены машинным parity-тестом:
+В **0.29.0** визуальный этап дополнен настоящими typed Artifacts и рабочей раскладкой:
 
-1. общий `clientCommands` каталог и расширенный Ctrl+K с project knowledge/schedules;
-2. feature flag, design tokens, отдельные Windows/Android оболочки и возврат к explicit legacy;
-3. universal conversation type, dynamic capability catalog/activation и durable state;
-4. Windows: универсальные и старые чаты, Run Center, Result/Diff/Files/CI/Terminal/Log;
-5. Android: Чаты/Проекты/Задачи/Ещё, полноэкранные результаты и терминал, Android Back;
-6. лента, страницы истории, вложения, модели, Drive, media, модули и E2EE переиспользуют существующие реализации;
-7. Windows ConPTY и SSH Gateway сохраняют постоянные сессии; локальный терминал использует подтверждённый полный доступ.
+1. `present_result`, SQLite v38, ревизии и API Artifacts;
+2. markdown/table/chart/form/diff/file/source и другие зарегистрированные references без HTML/JS;
+3. живые результаты Android/Windows и Artifacts в правой панели чата;
+4. Run Center с реальными шагами/usage/capabilities/pending approvals, stop/resume;
+5. карточные проекты с метриками и быстрыми Workspace/KB/schedules;
+6. Windows terminal dock справа/снизу с сохранением выбора;
+7. Client 1.0 default и 27/27 parity-тест из 0.28.0 сохранены.
 
-Машинный parity-тест проверяет каждый inventory route и командное покрытие каждой области. На Windows 0.27.1 подтверждены unsigned terminal и composer. Остаются device acceptance остальных сценариев, typed Generative UI/Artifacts и Termux renderer. Они не удаляют существующие функции и не блокируют возврат к legacy.
+Остаётся реальная device-приёмка model-generated Artifacts, dock, universal/offline/revoke и Android terminal. Termux GPL-3.0 renderer требует отдельного лицензионного решения и не включён. Эти ограничения не удаляют функции и не блокируют возврат к legacy.
