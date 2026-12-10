@@ -245,7 +245,15 @@ export class DeckApi {
   /** Следить за запуском агента: события с seq, после обрыва продолжаем с последнего. */
   followRun(rid: string, onEvent: (e: RunEvent) => void, on: { onEnd?(err?: Error): void; onState?(s: string): void } = {}) {
     let after = 0;
-    return this.s.sse(
+    let finished = false;
+    let handle: { close(): void } | null = null;
+    const finish = (err?: Error) => {
+      if (finished) return;
+      finished = true;
+      handle?.close();
+      on.onEnd?.(err);
+    };
+    handle = this.s.sse(
       () => `/api/runs/${enc(rid)}/events?after=${after}`,
       {
         onMessage: (m) => {
@@ -258,11 +266,13 @@ export class DeckApi {
           }
           if (typeof e.seq === "number") after = Math.max(after, e.seq + 1);
           onEvent(e);
+          if (e.type === "done" || e.type === "cancelled" || e.type === "error") finish();
         },
-        onEnd: on.onEnd,
+        onEnd: finish,
         onState: on.onState,
       },
     );
+    return { close() { finished = true; handle.close(); } };
   }
 
   /** Общий поток изменений: новые чаты, запросы на подтверждение, присутствие. */

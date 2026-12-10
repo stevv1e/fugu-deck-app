@@ -3,7 +3,7 @@ import { ScrollView, TextInput, View } from "react-native";
 
 import type { ApprovalRequest, DeckApi } from "@/core/api";
 import { argsHash } from "@/core/crypto";
-import { terminalActive, terminalCommandRisk, type DeviceTerminalJob, type TerminalMode } from "@/core/terminal";
+import { terminalActive, terminalCommandRisk, type DeviceTerminalJob } from "@/core/terminal";
 import type { RunEvent } from "@/core/types";
 import { prefs } from "@/platform/storage";
 import { interactiveTerminalSupported } from "@/platform/terminal";
@@ -11,13 +11,6 @@ import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { InteractiveTerminal } from "@/ui/InteractiveTerminal";
 import { Btn, Card, Chip, Empty, errText, Field, IconBtn, Notice, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
-
-const MODES: { id: TerminalMode; title: string }[] = [
-  { id: "read", title: "Чтение" },
-  { id: "workspace", title: "Рабочая папка" },
-  { id: "allowlist", title: "Allowlist" },
-  { id: "extended", title: "Расширенный" },
-];
 
 function terminalPrompt(shell: string, cwd: string, fallback = ""): string {
   const location = cwd || fallback;
@@ -39,7 +32,6 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
   const [cwd, setCwd] = useState("");
   const [shell, setShell] = useState("");
   const [timeout, setTimeoutValue] = useState("120");
-  const [allowlist, setAllowlist] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [runId, setRunId] = useState("");
@@ -55,7 +47,6 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
   const interactive = interactiveTerminalSupported() && caps?.platform === "windows";
   const effectiveShell = caps?.shells.includes(shell as never) ? shell : caps?.shells[0] || "";
   const effectiveCwd = cwd || caps?.root || "";
-  const allowlistText = allowlist ?? terminal.policy.allowlist.join("\n");
   const currentJob = terminal.jobs.find((item) => item.id === selected) || terminal.jobs.find((item) => item.run_id && item.run_id === runId) ||
     terminal.jobs.find((item) => terminalActive(item.status));
   const visibleJobs = terminal.jobs.filter((item) => !caps || item.device_id === caps.device_id).slice(0, 30).reverse();
@@ -121,12 +112,6 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
     catch (cause) { setError(errText(cause)); }
   };
 
-  const saveMode = async (mode: TerminalMode) => {
-    try {
-      setError("");
-      await terminal.updatePolicy({ mode, allowlist: allowlistText.split("\n").map((item) => item.trim()).filter(Boolean) });
-    } catch (cause) { setError(errText(cause)); }
-  };
   const stop = async () => {
     try {
       if (currentJob && terminalActive(currentJob.status)) await terminal.stop(currentJob);
@@ -152,19 +137,10 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
 
   if (!terminal.supported) return <Empty title="Локальный терминал недоступен" text="Нужна новая сборка Fugu Deck для Windows или Android. Веб-версия и Expo Go не получают доступ к shell." />;
 
-  const permissions = <Card>
-    <Txt kind="h2">Разрешения на этом устройстве</Txt>
-    <Row gap={6} style={{ flexWrap: "wrap" }}>{MODES.map((item) => <Btn key={item.id} small kind={terminal.policy.mode === item.id ? "primary" : "ghost"} title={item.title} onPress={() => void saveMode(item.id)} />)}</Row>
-    <Txt kind="small">Чтение — только простые безопасные команды. Рабочая папка ограничивает cwd. Allowlist дополнительно ограничивает начало команды. Расширенный режим Windows разрешает другую существующую cwd, но не повышает права.</Txt>
-    {terminal.policy.mode === "allowlist" ? <Field label="Разрешённые начала команд — по одному на строку" value={allowlistText} onChangeText={setAllowlist} multiline placeholder={"git status\nGet-Content"} /> : null}
-    {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать рабочую папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: виртуальный корень `/` — только приватные файлы приложения, без root.</Txt>}
-    <Btn small kind={terminal.policy.manualSignature ? "primary" : "ghost"} title={terminal.policy.manualSignature ? "Подпись ручных команд включена" : "Ручные команды без подтверждения"}
-      onPress={() => terminal.updatePolicy({ manualSignature: !terminal.policy.manualSignature }).catch((cause) => setError(errText(cause)))} />
-    <Btn small kind={terminal.policy.agentSignature ? "primary" : "danger"} title={terminal.policy.agentSignature ? "Агент: подтверждение команд" : "Агент без подтверждения"}
-      onPress={() => terminal.updatePolicy({ agentSignature: !terminal.policy.agentSignature }).catch((cause) => setError(errText(cause)))} />
-    <Notice kind={terminal.policy.agentSignature ? "info" : "warn"} text={terminal.policy.agentSignature
-      ? "Команды агента требуют подписи по общим правилам. Ручной ввод подтверждается только при включённой настройке выше. Ограничения режима устройства продолжают действовать."
-      : "Агент сам выполняет изменяющие и опасные команды на этом устройстве без запроса. Рабочая папка, allowlist, таймауты, остановка и журнал продолжают действовать."} />
+  const permissions = <Card accent={p.warn}>
+    <Txt kind="h2">Полный доступ терминала</Txt>
+    <Notice kind="warn" text="Ручные команды и агент выполняют любые read/write/danger без подтверждения. Read-only, allowlist и ограничения рабочей папки временно отключены. Действуют права текущего пользователя ОС; таймаут, остановка и журнал остаются доступны." />
+    {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать начальную папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: можно указать абсолютную cwd. Доступ к файлам и процессам ограничен только правами самого приложения в ОС, без root.</Txt>}
   </Card>;
 
   const commandOptions = <Card>

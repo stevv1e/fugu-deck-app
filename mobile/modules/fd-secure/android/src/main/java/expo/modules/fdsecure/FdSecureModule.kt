@@ -376,6 +376,10 @@ class FdSecureModule : Module() {
   private fun terminalDirectory(virtual: String): File {
     val root = terminalRoot()
     require(!virtual.contains('\u0000')) { "Некорректная рабочая папка" }
+    if (terminalMode == "extended" && virtual.isNotBlank()) {
+      require(virtual.startsWith("/")) { "В полном доступе cwd должна быть абсолютной" }
+      return File(virtual).canonicalFile.apply { require(isDirectory) { "Рабочая папка не найдена" } }
+    }
     val relative = virtual.removePrefix("/")
     val target = File(root, relative).canonicalFile
     require(target == root || target.path.startsWith(root.path + File.separator)) { "Рабочая папка выходит за приватный корень" }

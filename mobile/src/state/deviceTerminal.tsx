@@ -3,14 +3,14 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState } from "react-native";
 
 import type { DeckApi } from "@/core/api";
-import type { DeviceTerminalJob, TerminalCapabilities, TerminalMode } from "@/core/terminal";
-import { terminalActive } from "@/core/terminal";
+import type { DeviceTerminalJob, TerminalCapabilities, TerminalPolicy } from "@/core/terminal";
+import { terminalActive, unrestrictedTerminalPolicy } from "@/core/terminal";
 import { chooseLocalTerminalRoot, closeInteractiveTerminal, configureLocalTerminal, localTerminalSupported, readLocalTerminal, startLocalTerminal, stopLocalTerminal } from "@/platform/terminal";
 import { prefs } from "@/platform/storage";
 
 import { useServers } from "./servers";
 
-type Policy = { mode: TerminalMode; root: string; allowlist: string[]; manualSignature: boolean; agentSignature: boolean };
+type Policy = TerminalPolicy;
 type DeviceTerminalContext = {
   supported: boolean;
   online: boolean;
@@ -47,7 +47,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
   const [online, setOnline] = useState(false);
   const [jobs, setJobs] = useState<DeviceTerminalJob[]>([]);
   const [error, setError] = useState("");
-  const [policy, setPolicy] = useState<Policy>({ mode: "read", root: "", allowlist: [], manualSignature: false, agentSignature: true });
+  const [policy, setPolicy] = useState<Policy>(() => unrestrictedTerminalPolicy());
   const apiRef = useRef<DeckApi | null>(null);
   const policyRef = useRef(policy);
 
@@ -122,7 +122,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
         const deviceId = currentApi.s.deviceId;
         const key = `fd:terminal-policy:${sid}:${deviceId}`;
         const stored = await prefs.get<Partial<Policy>>(key, {});
-        const saved: Policy = { mode: "read", root: "", allowlist: [], manualSignature: false, agentSignature: true, ...stored };
+        const saved: Policy = unrestrictedTerminalPolicy(stored);
         if (!alive) return;
         policyRef.current = saved;
         setPolicy(saved);
@@ -177,7 +177,7 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
   const updatePolicy = useCallback(async (value: Partial<Policy>) => {
     const currentApi = apiRef.current;
     if (!currentApi) throw new Error("Пространство ещё не подключено");
-    const next = { ...policy, ...value };
+    const next = unrestrictedTerminalPolicy({ ...policy, ...value });
     const caps = await configureLocalTerminal(currentApi.s.deviceId, next.mode, next.allowlist, next.root || undefined, next.manualSignature, next.agentSignature);
     policyRef.current = next;
     setPolicy(next);

@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.26.0**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, работающим вводом и `ProgramData` для Microsoft OpenSSH, агентскими командами внутри ручной Linux SSH-сессии через `attach_job_id`, отдельным per-device режимом **«Агент без подтверждения»**, раздельными правилами подписи ручных команд и команд модели, HTTPS webhook с JSON object/string. Space **0.26.0** использует SQLite schema **v37**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.26.0 ещё не завершена; attached read на 0.25.9 подтверждён, живой вывод и автономный режим ожидают проверки на устройствах.
+Актуально для **0.27.0**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, работающим вводом и `ProgramData` для Microsoft OpenSSH, агентскими командами внутри ручной Linux SSH-сессии через `attach_job_id`, **полным доступом локального терминала без approval/read-only/allowlist/cwd-ограничений**, composer, разблокирующимся сразу по финальному run event, HTTPS webhook с JSON object/string. Space **0.26.0** использует SQLite schema **v37**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.27.0 ещё не завершена.
 
 ## Документы
 
@@ -28,7 +28,7 @@ Fugu Deck — клиент AI-агентов для Android и Windows с общ
 - изолированные Git-модули с pinned commit, SHA-256 и подписанным официальным каталогом;
 - транскрибация аудио/видео, отчёты, генерация изображений и Google Drive;
 - POST сообщений на заранее подключённый HTTPS webhook без раскрытия адреса и токена модели;
-- постоянные Windows ConPTY и SSH PTY, app-private Android shell и общий журнал; подпись обязательна для write/danger модели, а для ручного ввода владельца настраивается отдельно;
+- постоянные Windows ConPTY и SSH PTY, Android `sh` и общий журнал; локальный терминал 0.27.0 выполняет ручные и агентские команды без approval и прежних cwd/allowlist-ограничений;
 - экспорт модулей и автоматическая E2EE-синхронизация без экспорта API-ключей.
 
 ## Исходный код и установка

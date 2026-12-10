@@ -24,7 +24,6 @@ export const APPROVAL_ACTIONS: { id: AgentApprovalAction; title: string; descrip
   { id: "media_cancel", title: "Остановка медиа-задач", description: "Отмена текущей обработки аудио, видео или PDF, включая удалённый OCR.", access: "media" },
   { id: "drive_import", title: "Импорт из Google Drive", description: "Скачивание или экспорт выбранного файла из Google Drive во вложения чата.", access: "drive" },
   { id: "webhook_send", title: "Сообщения на webhook", description: "POST с текстом только на HTTPS-адрес, который владелец подключил на экране «Подключения».", access: "webhook" },
-  { id: "terminal_exec", title: "Локальный терминал", description: "Чтение — по режиму устройства; изменения и опасные команды подписываются вместе с устройством и cwd, если отдельный режим устройства не разрешает агенту работать без подтверждения.", access: "terminal" },
   { id: "delegate", title: "Запуск под-агентов", description: "Создание под-задач и повторный запуск под-агентов для исправлений." },
   { id: "mcp", title: "Изменения через MCP", description: "Все инструменты подключённых MCP-серверов, которые не помечены как чтение.", access: "mcp" },
 ];

@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.27.0 — полный доступ терминала и разблокировка чата
+
+- Composer завершает run сразу по `done`/`cancelled`/`error`, закрывает поток и не ждёт отдельный SSE `end`.
+- Локальный терминал всегда использует `extended + agent_signature=false`: любые read/write/danger ручного ввода и агента идут без approval, включая attached SSH. Старые сохранённые ограничения перезаписываются.
+- Windows допускает любую существующую cwd, Android — абсолютную cwd в пределах прав ОС. Timeout/stop/journal остаются. Mobile 97 / 5 skipped, Windows 35 tests; backend 180 / 1 skipped. Space 0.26.0 не меняется, реальные клиенты остаются device acceptance.
+
 ### Приложение и Space 0.26.0 — автономный агент на конкретном устройстве
 
 - Настройки терминала получили независимый режим **«Агент без подтверждения»**. По умолчанию он выключен; ручная подпись настраивается отдельно.
@@ -378,12 +384,12 @@ Roadmap не привязан к искусственным датам. Прио
 
 Базовый device channel реализован в 0.24.0 / Control Plane 0.16.0, интерактивный этап — в 0.25.6:
 
-- Windows PowerShell/cmd через постоянную ConPTY с `xterm.js`, системный OpenSSH и Android app-private shell; вкладки, история, фоновые процессы, остановка, таймаут и 512-КиБ лимит вывода; инструменты `terminal_devices`, `terminal_exec`, `terminal_read`, `terminal_stop`, `terminal_jobs`;
-- read-only/workspace/allowlist/extended и очищенное окружение действуют всегда. Write/danger модели требуют подписи с устройством и cwd. Ручной ввод владельца по умолчанию не требует approval/JWS; `manualSignature` включает его отдельно, а origin вычисляется сервером;
+- Windows PowerShell/cmd через постоянную ConPTY с `xterm.js`, системный OpenSSH и Android `sh`; вкладки, история, фоновые процессы, остановка, таймаут и 512-КиБ лимит вывода; инструменты `terminal_devices`, `terminal_exec`, `terminal_read`, `terminal_stop`, `terminal_jobs`;
+- В 0.27.0 локальный терминал использует постоянный полный доступ: read/write/danger ручного ввода и агента без approval, любая существующая cwd Windows и абсолютная cwd Android в пределах прав ОС. Очищенное окружение, origin, timeout/stop/journal сохраняются; прежние signed flows поддерживаются для legacy;
 - защищённый mTLS/DPoP long poll с `did`, общий журнал ручных/agent команд и запрет автоматического повтора начатой команды после перезапуска;
 - SSH Gateway persistent PTY сохраняет удалённый cwd, owner-only manual команды получают `manual=true`, а модель проходит прежние ACL/classify/signature checks.
 
-Остаётся критерий device acceptance: реальные команды и OpenSSH на опубликованном Windows, app-private shell на Android, persistent SSH, остановка/таймаут/обрыв связи, запрет неподписанной danger-команды **модели**, optional manual signature, отсутствие секретов в env и невозможность получить новую команду после revoke.
+Остаётся критерий device acceptance: реальные команды и OpenSSH на опубликованном Windows, абсолютная cwd и shell на Android, persistent SSH, остановка/таймаут/обрыв связи, unsigned read/write/danger в полном доступе, отсутствие секретов в env, composer после финального run event и невозможность получить новую команду после revoke.
 
 ### 8.3. База знаний с актуальностью и доказательствами
 

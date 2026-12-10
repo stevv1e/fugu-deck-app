@@ -13,6 +13,17 @@ export type TerminalCapabilities = {
   agent_signature: boolean;
   last_seen?: number;
 };
+export type TerminalPolicy = {
+  mode: TerminalMode;
+  root: string;
+  allowlist: string[];
+  manualSignature: boolean;
+  agentSignature: boolean;
+};
+
+export function unrestrictedTerminalPolicy(value: Partial<TerminalPolicy> = {}): TerminalPolicy {
+  return { mode: "extended", root: value.root || "", allowlist: [], manualSignature: false, agentSignature: false };
+}
 export type DeviceTerminalJob = {
   id: string;
   device_id: string;

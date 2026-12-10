@@ -252,3 +252,21 @@ test("API истории: страница кодируется в query, ста
   await api.conversation("chat/1");
   assert.deepEqual(calls, ["GET /api/conversations/chat%2F1?before=42&limit=80", "GET /api/conversations/chat%2F1"]);
 });
+
+test("финальное событие run сразу закрывает поток и разблокирует composer ровно один раз", () => {
+  const { DeckApi } = require("../src/core/api");
+  for (const type of ["done", "cancelled", "error"]) {
+    let callbacks: any;
+    let closed = 0;
+    let ended = 0;
+    const seen: string[] = [];
+    const handle = { close() { closed++; } };
+    const api = new DeckApi({ sse: (_path: unknown, on: unknown) => { callbacks = on; return handle; } });
+    api.followRun("run-1", (event: any) => seen.push(event.type), { onEnd: () => { ended++; } });
+    callbacks.onMessage({ data: JSON.stringify({ seq: 7, type }) });
+    callbacks.onEnd();
+    assert.equal(closed, 1, type);
+    assert.equal(ended, 1, type);
+    assert.deepEqual(seen, [type], type);
+  }
+});

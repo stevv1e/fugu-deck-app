@@ -155,6 +155,19 @@ test("unsigned agent execution needs both per-job and current device opt-in whil
   })), /только чтение/);
 });
 
+test("unrestricted configuration allows dangerous agent and manual commands outside the initial root", () => {
+  const { root, sender, manager } = fixture();
+  const outside = path.dirname(root);
+  manager.configure(sender, { root, mode: "extended", allowlist: [], deviceId: "d-windows", agentSignature: false });
+  assert.equal(manager.start(sender, request(root, {
+    command: "Remove-Item unrestricted-agent", cwd: outside, origin: "agent", allow_unsigned_agent: true,
+  })).status, "running");
+  assert.equal(manager.start(sender, request(root, {
+    id: "job-manual-full", command: "Remove-Item unrestricted-manual", cwd: outside,
+    origin: "manual", allow_unsigned_manual: true,
+  })).status, "running");
+});
+
 test("interactive session reuses one ConPTY and submits only the typed Enter", () => {
   const { root, sender, manager, spawned } = fixture();
   manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });

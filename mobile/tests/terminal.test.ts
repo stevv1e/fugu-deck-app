@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { argsHash } from "../src/core/crypto";
-import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, type DeviceTerminalJob } from "../src/core/terminal";
+import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, unrestrictedTerminalPolicy, type DeviceTerminalJob } from "../src/core/terminal";
 import { writeTerminalOutput } from "../src/ui/terminalOutput";
 
 const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
@@ -64,6 +64,12 @@ test("unsigned agent mode is separate, explicit and never covers manual origin s
   assert.throws(() => terminalJobAllowed(agent, "d-windows", true), /Подпись/);
   assert.equal(terminalJobAllowed(agent, "d-windows", false, true).risk, "write");
   assert.throws(() => terminalJobAllowed({ ...agent, origin: "manual" }, "d-windows", false, true), /Подпись/);
+});
+
+test("unrestricted policy overrides all stored restrictions but preserves the chosen initial root", () => {
+  assert.deepEqual(unrestrictedTerminalPolicy({
+    mode: "read", root: "C:\\Work", allowlist: ["git status"], manualSignature: true, agentSignature: true,
+  }), { mode: "extended", root: "C:\\Work", allowlist: [], manualSignature: false, agentSignature: false });
 });
 
 test("interactive SSH gets a longer session timeout without changing ordinary commands", () => {
