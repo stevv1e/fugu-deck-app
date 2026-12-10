@@ -8,7 +8,7 @@
 - По умолчанию подпись агентских write/danger остаётся обязательной. После явного отключения `agent_signature` агент выполняет команды без approval даже при общей настройке агента `sign`; это работает и для attached SSH-сессии.
 - Разрешение проверяется трижды: перед ожиданием approval, при постановке job и непосредственно перед запуском процесса на Windows/Android. Старые клиенты без поля остаются в безопасном режиме.
 - Режимы read/workspace/allowlist/extended, cwd, allowlist, риск, таймауты, stop, ACL агента и журнал не отключаются. Отзыв настройки снова запрещает unsigned write/danger.
-- Проверки: backend **180 passed / 1 skipped**, mobile **95 passed / 5 skipped**, Windows **34 passed**, TypeScript, lint и web export. Реальная приёмка на опубликованных клиентах выполняется отдельно.
+- Проверки: backend **180 passed / 1 skipped**, mobile **95 passed / 5 skipped**, Windows **34 passed**, TypeScript, lint и web export. Production Space подтвердил default deny и explicit opt-in; реальная приёмка на опубликованных клиентах выполняется отдельно.
 
 [Release 0.26.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.26.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/Fugu-Deck-Android-0.26.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/Fugu-Deck-Setup-0.26.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/SHA256SUMS.txt)
 
