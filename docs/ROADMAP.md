@@ -29,7 +29,7 @@ Roadmap не привязан к искусственным датам. Прио
 ### Приложение 0.25.10 — живой вывод терминала Windows
 
 - Electron не приостанавливает таймеры и кадры при потере фокуса, а xterm явно обновляет видимые строки после обработки нового вывода. Это устраняет ожидание повторной активации окна после attached-команды.
-- Автопрокрутка сохраняет позицию при чтении истории. Mobile 94 passed / 5 skipped, Windows 33 tests, TypeScript, lint и web export; реальная отрисовка на EXE остаётся device acceptance.
+- Автопрокрутка сохраняет позицию при чтении истории. Mobile 94 passed / 5 skipped, Windows 33 tests, TypeScript, lint и web export. Настоящий xterm в headless Electron отрисовал текст при `focused=false`; отображение на опубликованном EXE остаётся device acceptance.
 
 ### Приложение 0.25.9 / SQLite v37 — совместная ручная и агентская SSH-сессия
 

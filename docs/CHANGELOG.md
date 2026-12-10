@@ -6,7 +6,7 @@
 
 - Исправлена задержка отображения вывода агентских команд в открытом терминале Windows: больше не должно требоваться переключение в другое приложение и возврат в Fugu Deck.
 - Electron сохраняет таймеры и кадры при потере фокуса через `backgroundThrottling: false`. После обработки каждого блока xterm явно обновляет видимые строки; автопрокрутка следует за выводом только если пользователь уже находился внизу.
-- Тот же путь отрисовки используется для результата SSH Gateway. Проверки: mobile **94 passed / 5 skipped**, Windows **33 passed**, TypeScript, lint и web export. Реальная отрисовка на ПК требует device-приёмки; выполнение attached read-команды на 0.25.9 уже подтверждено.
+- Тот же путь отрисовки используется для результата SSH Gateway. Проверки: mobile **94 passed / 5 skipped**, Windows **33 passed**, TypeScript, lint и web export. Настоящий xterm в headless Electron отрисовал текст при `focused=false`. Реальная отрисовка на ПК требует device-приёмки; выполнение attached read-команды на 0.25.9 уже подтверждено.
 
 [Release 0.25.10](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.10) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/Fugu-Deck-Android-0.25.10-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/Fugu-Deck-Setup-0.25.10.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/SHA256SUMS.txt)
 
