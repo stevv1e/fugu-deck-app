@@ -10,6 +10,7 @@ export type TerminalCapabilities = {
   shells: ("powershell" | "cmd" | "sh")[];
   mode: TerminalMode;
   root: string;
+  agent_signature: boolean;
   last_seen?: number;
 };
 export type DeviceTerminalJob = {
@@ -64,11 +65,12 @@ function approvalAction(proof: string): Record<string, unknown> | null {
 }
 
 /** Устройство повторно проверяет риск и привязку подписи к тем аргументам, которые видел человек. */
-export function terminalJobAllowed(job: DeviceTerminalJob, deviceId: string, allowUnsignedManual = false): { risk: TerminalRisk; approval: string } {
+export function terminalJobAllowed(job: DeviceTerminalJob, deviceId: string, allowUnsignedManual = false, allowUnsignedAgent = false): { risk: TerminalRisk; approval: string } {
   if (job.device_id !== deviceId) throw new Error("Команда предназначена другому устройству");
   const risk = terminalCommandRisk(job.command);
   if (risk === "read") return { risk, approval: "" };
   if (job.origin === "manual" && allowUnsignedManual) return { risk, approval: "" };
+  if (job.origin === "agent" && allowUnsignedAgent) return { risk, approval: "" };
   const approval = job.approval || "";
   const action = approvalAction(approval);
   const signedHash = action?.type === "tool_approve" ? action.args_sha256 : action?.type === "approve_tool" ? action.args_sha256 : null;

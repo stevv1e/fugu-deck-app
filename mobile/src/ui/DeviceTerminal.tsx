@@ -160,7 +160,11 @@ export function DeviceTerminal({ api, cid, compact = false, onExpand }: {
     {caps?.platform === "windows" ? <Row style={{ flexWrap: "wrap" }}><Btn small kind="ghost" title="Выбрать рабочую папку" onPress={() => terminal.chooseRoot().catch((cause) => setError(errText(cause)))} /><Txt kind="small" style={{ flex: 1 }}>{terminal.policy.root || caps.root}</Txt></Row> : <Txt kind="small">Android: виртуальный корень `/` — только приватные файлы приложения, без root.</Txt>}
     <Btn small kind={terminal.policy.manualSignature ? "primary" : "ghost"} title={terminal.policy.manualSignature ? "Подпись ручных команд включена" : "Ручные команды без подтверждения"}
       onPress={() => terminal.updatePolicy({ manualSignature: !terminal.policy.manualSignature }).catch((cause) => setError(errText(cause)))} />
-    <Notice kind="warn" text="Команды, сгенерированные агентом, всегда требуют подписи. Подтверждение ручного ввода отключено по умолчанию; при необходимости включите его выше. Ограничения режима устройства продолжают действовать." />
+    <Btn small kind={terminal.policy.agentSignature ? "primary" : "danger"} title={terminal.policy.agentSignature ? "Агент: подтверждение команд" : "Агент без подтверждения"}
+      onPress={() => terminal.updatePolicy({ agentSignature: !terminal.policy.agentSignature }).catch((cause) => setError(errText(cause)))} />
+    <Notice kind={terminal.policy.agentSignature ? "info" : "warn"} text={terminal.policy.agentSignature
+      ? "Команды агента требуют подписи по общим правилам. Ручной ввод подтверждается только при включённой настройке выше. Ограничения режима устройства продолжают действовать."
+      : "Агент сам выполняет изменяющие и опасные команды на этом устройстве без запроса. Рабочая папка, allowlist, таймауты, остановка и журнал продолжают действовать."} />
   </Card>;
 
   const commandOptions = <Card>

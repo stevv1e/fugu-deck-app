@@ -2,6 +2,16 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.26.0 / Space 0.26.0 — 10 декабря 2026
+
+- В настройках локального терминала добавлен отдельный переключатель **«Агент без подтверждения»**. Он действует только на выбранном устройстве и не связан с настройкой подписи ручных команд.
+- По умолчанию подпись агентских write/danger остаётся обязательной. После явного отключения `agent_signature` агент выполняет команды без approval даже при общей настройке агента `sign`; это работает и для attached SSH-сессии.
+- Разрешение проверяется трижды: перед ожиданием approval, при постановке job и непосредственно перед запуском процесса на Windows/Android. Старые клиенты без поля остаются в безопасном режиме.
+- Режимы read/workspace/allowlist/extended, cwd, allowlist, риск, таймауты, stop, ACL агента и журнал не отключаются. Отзыв настройки снова запрещает unsigned write/danger.
+- Проверки: backend **180 passed / 1 skipped**, mobile **95 passed / 5 skipped**, Windows **34 passed**, TypeScript, lint и web export. Реальная приёмка на опубликованных клиентах выполняется отдельно.
+
+[Release 0.26.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.26.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/Fugu-Deck-Android-0.26.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/Fugu-Deck-Setup-0.26.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.26.0/SHA256SUMS.txt)
+
 ## 0.25.10 — 10 декабря 2026
 
 - Исправлена задержка отображения вывода агентских команд в открытом терминале Windows: больше не должно требоваться переключение в другое приложение и возврат в Fugu Deck.

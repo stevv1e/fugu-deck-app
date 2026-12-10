@@ -834,6 +834,7 @@ class DevicePollIn(BaseModel):
     shells: list[str] = Field(default_factory=list, max_length=4)
     mode: str = Field("read", pattern="^(read|workspace|allowlist|extended)$")
     root: str = Field("", max_length=500)
+    agent_signature: bool = True
     wait_seconds: int = Field(20, ge=0, le=25)
 
 

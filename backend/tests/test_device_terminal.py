@@ -89,6 +89,27 @@ async def test_unsigned_manual_requires_explicit_origin_and_agent_still_needs_si
         await db.close()
 
 
+async def test_unsigned_agent_requires_current_device_opt_in(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        assert not broker.allows_unsigned_agent("owner", "d-windows")
+        with pytest.raises(DeviceTerminalError, match="подпись"):
+            await broker.create(user(), args(command="New-Item default"), run_id="r", origin="agent", approval="")
+
+        await poll(broker, {"platform": "windows", "shells": ["powershell"], "agent_signature": False})
+        assert broker.allows_unsigned_agent("owner", "d-windows")
+        job = await broker.create(user(), args(command="New-Item automatic"), run_id="r", origin="agent", approval="")
+        assert job["origin"] == "agent" and job["approval"] == ""
+        assert (await broker.devices("owner"))[0]["agent_signature"] is False
+
+        await poll(broker, {"platform": "windows", "shells": ["powershell"], "agent_signature": True})
+        with pytest.raises(DeviceTerminalError, match="подпись"):
+            await broker.create(user(), args(command="New-Item revoked"), run_id="r", origin="agent", approval="")
+    finally:
+        await db.close()
+
+
 async def test_device_cannot_claim_or_finish_another_device_job(tmp_path):
     db, broker = await make_broker(tmp_path)
     try:
@@ -122,7 +143,7 @@ async def test_restart_never_requeues_started_command(tmp_path):
         await db.close()
 
 
-async def test_terminal_tools_force_signature_even_without_approvals():
+async def test_terminal_tools_keep_signed_risk_metadata_by_default():
     tool = REGISTRY["terminal_exec"]
     assert tool.signed_risks == ("write", "dangerous")
     assert await tool.risk(None, {"command": "Get-Location"}) == "read"
@@ -189,6 +210,36 @@ async def test_http_device_channel_requires_real_signature_in_none_mode(client):
     finally:
         if not task.done():
             task.cancel()
+        agent.runs.pop(run.id, None)
+
+
+async def test_device_agent_mode_skips_waiting_even_when_agent_default_requires_signature(client):
+    from app.agent import Run
+    from tests.test_api_extra import login
+    from tests.test_devices import main
+
+    login(client)
+    owner_id = client.get("/api/config").json()["me"]["id"]
+    owner = await main.db().get_user(owner_id)
+    cid = client.post("/api/projects/general/conversations", json={"mode": "universal"}).json()["id"]
+    agent = main.agent()
+    device_id = "d-agent-automatic"
+    await agent.device_terminal.poll(owner, device_id, {
+        "platform": "windows", "shells": ["powershell"], "mode": "workspace", "root": "C:\\Work",
+        "agent_signature": False,
+    }, 0)
+    run = Run(id="terminal-device-auto", conversation_id=cid, model="sakana:x", project_id="general", user=owner,
+              agent={"id": "fugu", "name": "Fugu", "tools": ["terminal"], "approvals": "sign"})
+    agent.runs[run.id] = run
+    arguments = {"device_id": device_id, "command": "New-Item automatic.txt", "cwd": "C:\\Work",
+                 "shell": "powershell", "timeout_seconds": 10, "wait": False}
+    try:
+        result = json.loads(await agent._exec_tool(run, {"id": "terminal-auto-call", "function": {
+            "name": "terminal_exec", "arguments": json.dumps(arguments),
+        }}))
+        assert result["status"] == "queued" and result["origin"] == "agent" and result["approval"] == ""
+        assert not run.approvals, "локальный режим устройства должен снять ожидание даже при approvals=sign"
+    finally:
         agent.runs.pop(run.id, None)
 
 

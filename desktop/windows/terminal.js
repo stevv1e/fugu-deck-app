@@ -72,7 +72,7 @@ class WindowsTerminal {
     if (!value) {
       const root = path.join(this.documents(), "Fugu Deck");
       fs.mkdirSync(root, { recursive: true });
-      value = { root, mode: "read", allowlist: [], deviceId: "", jobs: new Map(), interactive: null };
+      value = { root, mode: "read", allowlist: [], deviceId: "", agentSignature: true, jobs: new Map(), interactive: null };
       this.sessions.set(sender.id, value);
       sender.once("destroyed", () => {
         const current = this.sessions.get(sender.id);
@@ -98,12 +98,13 @@ class WindowsTerminal {
     state.mode = input.mode;
     state.allowlist = input.allowlist.map((x) => x.trim());
     state.deviceId = input.deviceId;
+    state.agentSignature = input.agentSignature !== false;
     return this.capabilities(sender);
   }
 
   capabilities(sender) {
     const state = this.config(sender);
-    return { platform: "windows", shells: ["powershell", "cmd"], mode: state.mode, root: state.root, device_id: state.deviceId };
+    return { platform: "windows", shells: ["powershell", "cmd"], mode: state.mode, root: state.root, device_id: state.deviceId, agent_signature: state.agentSignature };
   }
 
   validateStart(state, req) {
@@ -117,7 +118,8 @@ class WindowsTerminal {
     const command = String(req.command || "").trim();
     const risk = commandRisk(command);
     const unsignedManual = req.origin === "manual" && req.allow_unsigned_manual === true;
-    if (risk !== "read" && !req.approval && !unsignedManual) throw new Error("Изменяющей или опасной команде нужна подпись владельца");
+    const unsignedAgent = req.origin === "agent" && req.allow_unsigned_agent === true && state.agentSignature === false;
+    if (risk !== "read" && !req.approval && !unsignedManual && !unsignedAgent) throw new Error("Изменяющей или опасной команде нужна подпись владельца");
     if (state.mode === "read" && risk !== "read") throw new Error("Режим «только чтение» запрещает эту команду");
     if (state.mode === "allowlist" && !state.allowlist.some((prefix) => command === prefix || command.startsWith(prefix + " "))) throw new Error("Команда не входит в allowlist устройства");
     if (!["powershell", "cmd"].includes(req.shell)) throw new Error("Shell не поддерживается Windows");

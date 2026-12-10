@@ -55,7 +55,11 @@ class DeviceTerminalBroker:
 
     @staticmethod
     def _public_presence(item: dict) -> dict:
-        return {k: item[k] for k in ("device_id", "platform", "shells", "mode", "root", "last_seen")}
+        return {k: item[k] for k in ("device_id", "platform", "shells", "mode", "root", "agent_signature", "last_seen")}
+
+    def allows_unsigned_agent(self, user_id: str, device_id: str) -> bool:
+        item = self._presence(user_id, device_id)
+        return bool(item and item["agent_signature"] is False)
 
     async def poll(self, user: dict, device_id: str, capabilities: dict, wait_seconds: int = 20) -> dict:
         now = time.time()
@@ -65,6 +69,7 @@ class DeviceTerminalBroker:
             "shells": capabilities.get("shells") or [],
             "mode": str(capabilities.get("mode") or "read"),
             "root": str(capabilities.get("root") or "")[:500],
+            "agent_signature": bool(capabilities.get("agent_signature", True)),
             "last_seen": now,
             "expires_at": now + ONLINE_SECONDS,
         }
@@ -116,7 +121,8 @@ class DeviceTerminalBroker:
         command = str(args["command"]).strip()
         shell = str(args.get("shell") or ("sh" if present["platform"] == "android" else "powershell"))
         risk = command_risk(command)
-        if require_approval and risk != "read" and not approval:
+        unsigned_agent = origin == "agent" and self.allows_unsigned_agent(user["id"], device_id)
+        if require_approval and risk != "read" and not approval and not unsigned_agent:
             raise DeviceTerminalError("Изменяющей или опасной команде нужна подпись владельца")
         attach_job_id = str(args.get("attach_job_id") or "")
         if attach_job_id:

@@ -58,6 +58,14 @@ test("unsigned manual mode is local opt-in and never covers agent commands", () 
   assert.throws(() => terminalJobAllowed(agent, "d-windows", true), /Подпись/);
 });
 
+test("unsigned agent mode is separate, explicit and never covers manual origin spoofing", () => {
+  const agent = job({ command: "New-Item x", risk: "write", origin: "agent", approval: "" });
+  assert.throws(() => terminalJobAllowed(agent, "d-windows"), /Подпись/);
+  assert.throws(() => terminalJobAllowed(agent, "d-windows", true), /Подпись/);
+  assert.equal(terminalJobAllowed(agent, "d-windows", false, true).risk, "write");
+  assert.throws(() => terminalJobAllowed({ ...agent, origin: "manual" }, "d-windows", false, true), /Подпись/);
+});
+
 test("interactive SSH gets a longer session timeout without changing ordinary commands", () => {
   assert.equal(terminalCommandTimeout("ssh user@example.test"), 3600);
   assert.equal(terminalCommandTimeout("  SSH.EXE -V  "), 3600);

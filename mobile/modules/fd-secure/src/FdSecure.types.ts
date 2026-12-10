@@ -23,6 +23,7 @@ export type NativeTerminalConfig = {
   mode: "read" | "workspace" | "allowlist" | "extended";
   allowlist: string[];
   manualSignature: boolean;
+  agentSignature: boolean;
 };
 
 export type NativeTerminalRequest = {

@@ -135,6 +135,26 @@ test("only an explicitly enabled unsigned manual command bypasses proof", () => 
   })).status, "running");
 });
 
+test("unsigned agent execution needs both per-job and current device opt-in while mode limits remain", () => {
+  const { root, sender, manager } = fixture();
+  assert.equal(manager.capabilities(sender).agent_signature, true);
+  assert.throws(() => manager.start(sender, request(root, {
+    command: "New-Item x", origin: "agent", allow_unsigned_agent: true,
+  })), /подпись/);
+  manager.configure(sender, { root, mode: "workspace", allowlist: [], deviceId: "d-windows", agentSignature: false });
+  assert.equal(manager.capabilities(sender).agent_signature, false);
+  assert.equal(manager.start(sender, request(root, {
+    command: "New-Item x", origin: "agent", allow_unsigned_agent: true,
+  })).status, "running");
+  assert.throws(() => manager.start(sender, request(root, {
+    id: "job-manual-spoof", command: "New-Item y", origin: "manual", allow_unsigned_agent: true,
+  })), /подпись/);
+  manager.configure(sender, { root, mode: "read", allowlist: [], deviceId: "d-windows", agentSignature: false });
+  assert.throws(() => manager.start(sender, request(root, {
+    id: "job-read-only", command: "New-Item z", origin: "agent", allow_unsigned_agent: true,
+  })), /только чтение/);
+});
+
 test("interactive session reuses one ConPTY and submits only the typed Enter", () => {
   const { root, sender, manager, spawned } = fixture();
   manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
@@ -265,4 +285,10 @@ test("attach is limited to an agent command on the exact manual parent and keeps
   assert.throws(() => manager.start(sender, request(root, {
     id: "job-danger-attach", command: "Remove-Item x", origin: "agent", attach_job_id: parent.id,
   })), /подпись/);
+  manager.configure(sender, { root, mode: "workspace", allowlist: [], deviceId: "d-windows", agentSignature: false });
+  const automatic = manager.start(sender, request(root, {
+    id: "job-auto-attach", command: "uptime", origin: "agent", attach_job_id: parent.id, allow_unsigned_agent: true,
+  }));
+  assert.equal(automatic.status, "running");
+  assert.equal(manager.read(sender, parent.id).status, "running");
 });
