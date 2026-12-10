@@ -29,7 +29,7 @@ export default function AppSettings() {
         <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
           <View style={{ flex: 1, gap: 5 }}>
             <Txt kind="h2">Client 1.0</Txt>
-            <Txt kind="small">Новая навигация поверх существующих чатов, проектов, моделей и терминалов. Доступна как предварительная версия; прежний интерфейс можно вернуть в любой момент.</Txt>
+            <Txt kind="small">Основная рабочая оболочка поверх существующих чатов, проектов, моделей и терминалов. Все разделы доступны через навигацию и Ctrl+K; прежний интерфейс можно вернуть в любой момент.</Txt>
           </View>
           <Chip text={experience === "client1" ? "включён" : "выключен"} color={experience === "client1" ? p.ok : p.dim} />
         </Row>

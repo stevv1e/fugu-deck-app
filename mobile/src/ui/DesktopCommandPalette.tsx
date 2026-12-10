@@ -1,14 +1,14 @@
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 
-import { appModulesPath, appSectionPath, SECTION_LABELS, type AppSection } from "@/core/navigation";
+import { clientCommands, type ClientCommand } from "@/core/clientCommands";
 import { clusterOfSid, parseSid } from "@/state/cluster";
 import { useServers } from "@/state/servers";
 import { IconBtn, Row, Txt } from "@/ui/kit";
 import { MONO, useTheme } from "@/ui/theme";
 
-type Command = { title: string; hint: string; path: string };
+type Command = ClientCommand;
 
 export function DesktopCommandPalette({ visible, sid, onClose }: { visible: boolean; sid?: string; onClose(): void }) {
   const { p } = useTheme();
@@ -20,32 +20,18 @@ export function DesktopCommandPalette({ visible, sid, onClose }: { visible: bool
     const timer = setTimeout(() => input.current?.focus(), 30);
     return () => clearTimeout(timer);
   }, [visible]);
+  const pathname = usePathname();
+  const projectId = /^\/s\/[^/]+\/(?:p|kb|sched)\/([^/]+)/.exec(pathname)?.[1] || "";
   const commands = useMemo<Command[]>(() => {
-    const out: Command[] = [
-      { title: "Главное меню", hint: "Подключения, вход и регистрация", path: "/" },
-      { title: "Модули", hint: "Каталог, конструктор и E2EE", path: appModulesPath() },
-      { title: SECTION_LABELS.parameters, hint: "Тема и локальные параметры", path: "/settings" },
-    ];
-    if (sid) {
-      const cluster = clusterOfSid(sid);
-      const kind = parseSid(sid)?.team ? "team" : cluster ? "cluster" : "standalone";
-      for (const id of ["chats", "projects", "models", "servers", "access", "permissions"] as AppSection[]) {
-        out.push({ title: SECTION_LABELS[id], hint: "Раздел текущего пространства", path: appSectionPath(id, { sid, cluster, kind }) });
-      }
-      out.push(
-        { title: "Workspace", hint: "Файлы · diff · CI · SSH", path: `/s/${sid}/workspace` },
-        { title: "Запуски и задачи", hint: "Активные и завершённые задания", path: `/s/${sid}/tasks` },
-        { title: "Расходы", hint: "Модели, участники и стоимость", path: `/s/${sid}/usage` },
-      );
-      if (cluster) out.push(
-        { title: "Все интеграции", hint: "Ключи · Drive · MCP · домены", path: `/cluster/${cluster}` },
-        { title: "MCP", hint: "Подключённые MCP-серверы", path: `/mcp/${cluster}` },
-        { title: "Разрешённые домены", hint: "Сетевой доступ агента", path: `/egress/${cluster}` },
-      );
-    }
-    for (const server of servers) out.push({ title: server.name, hint: server.device ? "Запустить пространство" : "Войти", path: server.device ? `/launch/${server.id}` : `/s/${server.id}/login` });
+    const cluster = sid ? clusterOfSid(sid) : null;
+    const kind = sid && parseSid(sid)?.team ? "team" : cluster ? "cluster" : "standalone";
+    const out = clientCommands({ sid, cluster, kind, projectId });
+    for (const server of servers) out.push({
+      id: `server:${server.id}`, title: server.name, hint: server.device ? "Запустить пространство" : "Войти",
+      path: server.device ? `/launch/${server.id}` : `/s/${server.id}/login`, areas: ["space.launch", "space.selection"],
+    });
     return out;
-  }, [sid, servers]);
+  }, [sid, servers, projectId]);
   const filtered = commands.filter((item) => `${item.title} ${item.hint}`.toLowerCase().includes(query.toLowerCase()));
   const go = (path: string) => { onClose(); router.push(path as never); };
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

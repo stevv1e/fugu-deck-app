@@ -21,6 +21,7 @@
 
 - `mobile/src/app/` — Expo Router screens.
 - `mobile/src/core/` — протоколы, OAuth/DPoP, действия, модули, backup, модели.
+- `mobile/src/core/clientCommands.ts` — единый каталог Client 1.0; при изменении навигации обновляйте `docs/client-1-0/inventory.json` и parity-тест всех 27 областей.
 - `mobile/src/platform/` — Electron/native/storage/files bridge.
 - `mobile/src/ui/` — общие компоненты и desktop/mobile оболочки.
 - `mobile/tests/` — Node tests, интеграции и action vectors.

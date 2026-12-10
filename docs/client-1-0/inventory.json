@@ -1,7 +1,7 @@
 {
   "schema": "fugu-client-inventory/1",
-  "base": "0.25.5",
-  "status": "approved-preview",
+  "base": "0.28.0",
+  "status": "approved-default",
   "items": [
     {
       "id": "auth.connections",
@@ -106,7 +106,7 @@
       "id": "workspace.local-terminal",
       "area": "Терминал",
       "routes": ["/s/[sid]/workspace"],
-      "features": ["Windows PowerShell/cmd через ConPTY", "Android app-private shell", "Вкладки и журнал", "Фоновые задачи", "Остановка и таймаут", "Read/workspace/allowlist/extended", "Подпись write/danger", "Очищенное окружение"],
+      "features": ["Windows PowerShell/cmd через ConPTY", "Android shell с абсолютной cwd в пределах прав ОС", "Вкладки и журнал", "Фоновые задачи", "Остановка и таймаут", "Полный доступ без approval/read-only/allowlist/cwd-ограничений", "Очищенное окружение"],
       "target": "Dock-панель Windows и полноэкранный Android terminal; запуск из чата и Workspace",
       "platforms": ["android", "windows"],
       "mock": "windows-workspace.png; android-terminal.png"
@@ -169,7 +169,7 @@
       "id": "permissions.agents",
       "area": "Разрешения",
       "routes": ["/s/[sid]/prefs?tab=agents", "/s/[sid]/skills"],
-      "features": ["Права агентов", "Группы инструментов", "Auto-write", "Опасные действия", "Скилы", "Обязательные подписи независимо от auto-write"],
+      "features": ["Права агентов", "Группы инструментов", "Auto-write", "Опасные действия", "Скилы", "Подписи Git/SSH и действий вне полного доступа локального терминала"],
       "target": "Настройки пространства → Агенты и разрешения; краткий профиль в composer",
       "platforms": ["android", "windows"],
       "mock": "windows-settings.png; windows-approval.png; android-settings.png"

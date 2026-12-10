@@ -1,12 +1,12 @@
 # Документация Fugu Deck
 
-Актуально для **0.27.1**: Android/Windows с оптимизированной прокруткой, opt-in Client 1.0 preview, постоянными Windows ConPTY и SSH PTY, работающим вводом и `ProgramData` для Microsoft OpenSSH, агентскими командами внутри ручной Linux SSH-сессии через `attach_job_id`, **полным доступом локального терминала без approval/read-only/allowlist/cwd-ограничений**, composer, разблокирующимся сразу по финальному run event, HTTPS webhook с JSON object/string. Space **0.26.0** использует SQLite schema **v37**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Windows Release использует явный unsigned-режим без Authenticode, с Ed25519/SHA-256-проверкой обновлений и предупреждением SmartScreen. Реальная device-приёмка 0.27.1 ещё не завершена.
+Актуально для **0.28.0**: **Client 1.0 по умолчанию для новой конфигурации** с командным покрытием всех 27 функциональных областей, Android/Windows с оптимизированной прокруткой, постоянными Windows ConPTY и SSH PTY, агентскими командами внутри ручной Linux SSH-сессии через `attach_job_id`, **полным доступом локального терминала**, composer без захвата фокуса, HTTPS webhook с JSON object/string. Space **0.26.0** использует SQLite schema **v37**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Явный выбор legacy сохраняется. Windows Release использует явный unsigned-режим без Authenticode. Реальные unsigned terminal и ввод чат подтверждены на Windows 0.27.1; остальная device-приёмка 0.28.0 продолжается.
 
 ## Документы
 
 - [Руководство пользователя](USER_GUIDE.md) — установка Android/Windows, вход по коду, модели, чаты, Drive, webhook, media и модули.
 - [Интерфейс и маршрутизация](INTERFACE.md) — главное меню, разделы, Android/Windows навигация, запуск пространства и совместимость маршрутов.
-- [Client 1.0 — UX и opt-in preview](CLIENT_1_0_UX.md) — утверждённый интерфейс, универсальный чат, dynamic capabilities, инвентарь функций и макеты Windows/Android; реализация доступна за feature flag, но не является выпущенным поведением по умолчанию.
+- [Client 1.0 — UX и feature parity](CLIENT_1_0_UX.md) — основной интерфейс для новой конфигурации, универсальный чат, dynamic capabilities, 27 проверяемых областей и макеты Windows/Android; explicit legacy сохраняется.
 - [Техническая архитектура](TECHNICAL_ARCHITECTURE.md) — компоненты, хранение данных, OAuth/DPoP/mTLS, Windows pairing, sandbox модулей и границы безопасности.
 - [Эксплуатация и сборки](OPERATIONS.md) — локальный запуск, тесты, GitHub Actions, образы GHCR, релизы и диагностика.
 - [Acceptance matrix](ACCEPTANCE.md) — автоматические проверки и фактические результаты на Android/Windows.

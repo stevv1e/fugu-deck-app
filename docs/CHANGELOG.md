@@ -2,6 +2,17 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.28.0 — 10 декабря 2026
+
+- **Client 1.0 становится основным интерфейсом для новой конфигурации.** Явно сохранённый выбор «Прежний» не меняется; вернуть legacy можно в параметрах или из статусной строки Windows.
+- Добавлен общий `clientCommands` каталог: `Ctrl+K` теперь открывает результаты, Workspace, оба терминала, Git/репозитории, подключения, серверы, разрешения, скилы, устройства и расходы. На project route добавляются знания и расписания.
+- Все **27 утверждённых функциональных областей** связаны с реальными Expo Router экранами и командами. Машинный parity-тест проверяет существование каждого route и покрытие каждой области каталогом.
+- Universal chat, dynamic capabilities, вложения, модели, Run Center, проекты, Drive, media, модули, E2EE, обновления и полный доступ терминала используют существующие реализации без дублирования.
+- На Windows пользователь подтвердил реальные unsigned terminal и ввод в чат на 0.27.1. Android absolute cwd, полный Client 1.0 и остальная device matrix продолжают приёмку.
+- Проверки: backend **180 passed / 1 skipped**, mobile **100 passed / 5 skipped**, Windows **35 passed**, TypeScript, lint и web export. Space 0.26.0 не меняется. Typed Generative UI/Artifacts и Termux renderer остаются отдельными будущими этапами.
+
+[Release 0.28.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.28.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.28.0/Fugu-Deck-Android-0.28.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.28.0/Fugu-Deck-Setup-0.28.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.28.0/SHA256SUMS.txt)
+
 ## 0.27.1 — 10 декабря 2026
 
 - Исправлен фактический повторный approval в полном доступе: `deviceTerminalPoll` вручную собирал body и не отправлял `agent_signature`. Production-журнал показал `mode=extended`, но `agent_signature=true`; теперь `false` сериализуется явно и сервер не возвращается к безопасному default.

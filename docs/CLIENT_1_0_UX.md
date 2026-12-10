@@ -1,6 +1,6 @@
 # Fugu Deck Client 1.0 — UX и сохранение функций
 
-Статус на 9 декабря 2026: **макеты утверждены; opt-in preview опубликован в приложении и Space 0.25.6**. Preview не включён по умолчанию: прежний интерфейс остаётся основным до полного feature parity и device acceptance. Production обновлён, но реальные сценарии нового UI на опубликованных APK/EXE ещё не подтверждены.
+Статус на 10 декабря 2026: **Client 1.0 — основной интерфейс для новой конфигурации начиная с 0.28.0**. Все 27 областей утверждённого инвентаря имеют реальные маршруты и доступ через общий каталог команд. Явно сохранённый выбор legacy не меняется, прежний интерфейс можно вернуть. Typed Generative UI/Artifacts, Termux renderer и часть device acceptance остаются отдельными этапами.
 
 ## 1. Цель
 
@@ -207,14 +207,14 @@ Android:
 
 ## 12. Статус реализации
 
-Макеты утверждены. В опубликованном **0.25.6** реализован opt-in preview, не включённый по умолчанию:
+В **0.28.0** Client 1.0 включён по умолчанию для новой конфигурации, а все 27 областей закреплены машинным parity-тестом:
 
-1. feature flag, design tokens, отдельные Windows/Android оболочки и возврат к legacy;
-2. universal conversation type, SQLite migration v35, dynamic capability catalog/activation и durable state;
-3. policy, legacy compatibility, migration и двухшаговый agent-loop tests;
-4. Windows: универсальные и старые чаты, Run Center, рабочая панель Result/Diff/Files/CI/Terminal/Log на существующих компонентах;
-5. Android: Чаты/Проекты/Задачи/Ещё, полноэкранные результаты и терминал, Android Back для меню;
-6. оптимизированная лента сообщений, страницы истории, вложения, модели и существующий approval flow переиспользуются без переписывания;
-7. Windows ConPTY и SSH Gateway сохраняют постоянные сессии; ручной ввод владельца и команды модели имеют раздельные правила подписи.
+1. общий `clientCommands` каталог и расширенный Ctrl+K с project knowledge/schedules;
+2. feature flag, design tokens, отдельные Windows/Android оболочки и возврат к explicit legacy;
+3. universal conversation type, dynamic capability catalog/activation и durable state;
+4. Windows: универсальные и старые чаты, Run Center, Result/Diff/Files/CI/Terminal/Log;
+5. Android: Чаты/Проекты/Задачи/Ещё, полноэкранные результаты и терминал, Android Back;
+6. лента, страницы истории, вложения, модели, Drive, media, модули и E2EE переиспользуют существующие реализации;
+7. Windows ConPTY и SSH Gateway сохраняют постоянные сессии; локальный терминал использует подтверждённый полный доступ.
 
-Release, подписанные update manifests, GHCR-образы и production rollout проверены. Ещё не выполнены: полное feature parity, реальные APK/EXE acceptance нового UI, typed Generative UI/Artifacts и Termux renderer. Переключать Client 1.0 по умолчанию можно только после закрытия этих gates. Текущие незакрытые сценарии 0.25.6 находятся в [`ACCEPTANCE.md`](ACCEPTANCE.md).
+Машинный parity-тест проверяет каждый inventory route и командное покрытие каждой области. На Windows 0.27.1 подтверждены unsigned terminal и composer. Остаются device acceptance остальных сценариев, typed Generative UI/Artifacts и Termux renderer. Они не удаляют существующие функции и не блокируют возврат к legacy.

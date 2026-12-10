@@ -21,7 +21,7 @@ EXPECTED = {
 
 inventory = json.loads((DESIGN / "inventory.json").read_text())
 assert inventory["schema"] == "fugu-client-inventory/1"
-assert inventory["status"] == "approved-preview"
+assert inventory["status"] == "approved-default"
 items = inventory["items"]
 ids = [item["id"] for item in items]
 assert len(ids) == len(set(ids)), "duplicate inventory IDs"

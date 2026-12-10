@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { CLIENT_EXPERIENCE_KEY, normalizeClientExperience, type ClientExperience } from "@/core/clientExperience";
+import { CLIENT_EXPERIENCE_KEY, DEFAULT_CLIENT_EXPERIENCE, normalizeClientExperience, type ClientExperience } from "@/core/clientExperience";
 import { prefs } from "@/platform/storage";
 
 type ClientExperienceContext = {
@@ -10,18 +10,18 @@ type ClientExperienceContext = {
 };
 
 const Ctx = createContext<ClientExperienceContext>({
-  experience: "legacy",
+  experience: DEFAULT_CLIENT_EXPERIENCE,
   ready: false,
   setExperience: () => {},
 });
 
 export function ClientExperienceProvider({ children }: { children: ReactNode }) {
-  const [experience, setExperienceState] = useState<ClientExperience>("legacy");
+  const [experience, setExperienceState] = useState<ClientExperience>(DEFAULT_CLIENT_EXPERIENCE);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    prefs.get<unknown>(CLIENT_EXPERIENCE_KEY, "legacy").then((value) => {
+    prefs.get<unknown>(CLIENT_EXPERIENCE_KEY, DEFAULT_CLIENT_EXPERIENCE).then((value) => {
       if (!alive) return;
       setExperienceState(normalizeClientExperience(value));
       setReady(true);
