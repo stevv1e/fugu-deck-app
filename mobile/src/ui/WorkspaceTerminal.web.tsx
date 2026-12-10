@@ -11,6 +11,7 @@ import { prefs } from "@/platform/storage";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { useLoad } from "@/state/hooks";
 import { Btn, Card, Chip, Empty, errText, Field, Loading, Notice, Row, Txt } from "@/ui/kit";
+import { writeTerminalOutput } from "@/ui/terminalOutput";
 import { MONO, useTheme } from "@/ui/theme";
 
 export function WorkspaceTerminal({ api, cid, compact = false }: { api: DeckApi; cid: string; compact?: boolean }) {
@@ -69,8 +70,8 @@ export function WorkspaceTerminal({ api, cid, compact = false }: { api: DeckApi;
         if (event.type === "approval_resolved") setPending(null);
         if (event.type === "terminal_result") {
           const result = event.result as { stdout?: string; stderr?: string; error?: string; cwd?: string };
-          if (result.stdout) termRef.current?.write(result.stdout);
-          if (result.stderr) termRef.current?.write(result.stderr);
+          if (result.stdout && termRef.current) writeTerminalOutput(termRef.current, result.stdout);
+          if (result.stderr && termRef.current) writeTerminalOutput(termRef.current, result.stderr);
           if (result.cwd) cwd.current = result.cwd;
           if (result.error) setError(result.error);
         }

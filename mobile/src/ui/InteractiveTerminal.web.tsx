@@ -18,6 +18,7 @@ import {
 } from "@/platform/terminal";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { Btn, Card, Chip, Loading, Notice, Row, Txt } from "@/ui/kit";
+import { writeTerminalOutput } from "@/ui/terminalOutput";
 import { MONO, useTheme } from "@/ui/theme";
 
 export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChange, compact = false }: {
@@ -79,7 +80,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     observer.observe(host.current);
     const unsubscribe = onInteractiveTerminal((event) => {
       if (disposed) return;
-      if (event.type === "data" && event.data) term.write(event.data);
+      if (event.type === "data" && event.data) writeTerminalOutput(term, event.data);
       if (event.cwd) {
         cwd.current = event.cwd;
         onCwdChange(event.cwd);

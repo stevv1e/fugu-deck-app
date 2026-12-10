@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { argsHash } from "../src/core/crypto";
 import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, type DeviceTerminalJob } from "../src/core/terminal";
+import { writeTerminalOutput } from "../src/ui/terminalOutput";
 
 const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
 
@@ -62,4 +63,25 @@ test("interactive SSH gets a longer session timeout without changing ordinary co
   assert.equal(terminalCommandTimeout("  SSH.EXE -V  "), 3600);
   assert.equal(terminalCommandTimeout("Get-Location"), 120);
   assert.equal(terminalCommandTimeout("Write-Output ssh"), 120);
+});
+
+test("terminal output repaints after parsing and follows only an already bottom-locked viewport", () => {
+  const calls: unknown[][] = [];
+  let parsed: () => void = () => { throw new Error("terminal output was not parsed"); };
+  const term = {
+    buffer: { active: { viewportY: 12, baseY: 12 } }, rows: 32,
+    write(data: string, callback: () => void) { calls.push(["write", data]); parsed = callback; },
+    scrollToBottom() { calls.push(["bottom"]); },
+    refresh(start: number, end: number) { calls.push(["refresh", start, end]); },
+  };
+  writeTerminalOutput(term as never, "agent output\r\n");
+  assert.deepEqual(calls, [["write", "agent output\r\n"]]);
+  parsed();
+  assert.deepEqual(calls.slice(1), [["bottom"], ["refresh", 0, 31]]);
+
+  calls.length = 0;
+  term.buffer.active.viewportY = 3;
+  writeTerminalOutput(term as never, "later output\r\n");
+  parsed();
+  assert.deepEqual(calls, [["write", "later output\r\n"], ["refresh", 0, 31]]);
 });

@@ -73,6 +73,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       offscreen: headless,
+      backgroundThrottling: false,
       preload: path.join(__dirname, "preload.js"),
     },
   });

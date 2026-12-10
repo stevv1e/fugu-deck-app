@@ -26,11 +26,16 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.25.10 — живой вывод терминала Windows
+
+- Electron не приостанавливает таймеры и кадры при потере фокуса, а xterm явно обновляет видимые строки после обработки нового вывода. Это устраняет ожидание повторной активации окна после attached-команды.
+- Автопрокрутка сохраняет позицию при чтении истории. Mobile 94 passed / 5 skipped, Windows 33 tests, TypeScript, lint и web export; реальная отрисовка на EXE остаётся device acceptance.
+
 ### Приложение 0.25.9 / SQLite v37 — совместная ручная и агентская SSH-сессия
 
 - `terminal_exec` с `attach_job_id` прикрепляет агентскую команду к активной ручной Linux SSH-сессии. Модель сначала получает parent через `terminal_jobs`, затем работает внутри него, а не устанавливает второе подключение.
 - Attached job получает собственные риск, вывод, timeout и журнал; подпись write/danger обязательна, parent входит в подписанные аргументы. Ручной unsigned bypass не распространяется на модель.
-- Parent остаётся активным после завершения attached команды; stop parent останавливает и attached. Android-attach отклонён. Backend 178 / 1 skipped, Windows 33 tests; реальная совместная сессия остаётся device acceptance.
+- Parent остаётся активным после завершения attached команды; stop parent останавливает и attached. Android-attach отклонён. Backend 178 / 1 skipped, Windows 33 tests; реальная read-команда и сохранение parent подтверждены на опубликованном EXE, write/danger и stop остаются device acceptance.
 
 ### Приложение 0.25.8 — совместимость Microsoft OpenSSH с очищенным environment
 

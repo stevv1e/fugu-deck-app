@@ -2,12 +2,20 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.25.10 — 10 декабря 2026
+
+- Исправлена задержка отображения вывода агентских команд в открытом терминале Windows: больше не должно требоваться переключение в другое приложение и возврат в Fugu Deck.
+- Electron сохраняет таймеры и кадры при потере фокуса через `backgroundThrottling: false`. После обработки каждого блока xterm явно обновляет видимые строки; автопрокрутка следует за выводом только если пользователь уже находился внизу.
+- Тот же путь отрисовки используется для результата SSH Gateway. Проверки: mobile **94 passed / 5 skipped**, Windows **33 passed**, TypeScript, lint и web export. Реальная отрисовка на ПК требует device-приёмки; выполнение attached read-команды на 0.25.9 уже подтверждено.
+
+[Release 0.25.10](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.10) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/Fugu-Deck-Android-0.25.10-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/Fugu-Deck-Setup-0.25.10.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.10/SHA256SUMS.txt)
+
 ## 0.25.9 / SQLite v37 — 9 декабря 2026
 
 - Владелец может вручную подключиться к Linux SSH-узлу, а затем агент выполняет команды **внутри той же сессии** через `terminal_exec` с `attach_job_id`. Это закрывает случай узлов, к которым модель не может подключиться самостоятельно.
 - `terminal_jobs` возвращает parent для прикрепления. Каждая команда агента — отдельный job с риском, журналом и обязательной подписью write/danger; `attach_job_id` входит в подписанные аргументы. Ручной unsigned bypass не распространяется на модель.
 - Завершение attached-команды не закрывает родительскую сессию. Stop attached оставляет parent активным, stop parent завершает и attached. Поддержаны POSIX marker и remote cwd; Android-attach явно отклонён.
-- SQLite schema v37 добавляет `attach_job_id`. Проверки: backend **178 passed / 1 skipped**, Windows **33 passed**, TypeScript и профильный lint. Реальная совместная сессия пользователь ↔ агент требует device-приёмки.
+- SQLite schema v37 добавляет `attach_job_id`. Проверки: backend **178 passed / 1 skipped**, Windows **33 passed**, TypeScript и профильный lint. На опубликованном EXE реальная attached read-команда завершилась с кодом `0`, родительская сессия осталась активной; write/danger и stop требуют отдельной device-приёмки.
 
 [Release 0.25.9](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.25.9) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/Fugu-Deck-Android-0.25.9-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/Fugu-Deck-Setup-0.25.9.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.25.9/SHA256SUMS.txt)
 
