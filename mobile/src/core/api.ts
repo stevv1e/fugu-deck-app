@@ -153,7 +153,7 @@ export class DeckApi {
   deviceTerminalPoll = (capabilities: TerminalCapabilities, waitSeconds = 20) =>
     this.s.request<{ job: DeviceTerminalJob | null; stop_jobs: string[]; server_time: number }>("POST", "/api/device-terminal/poll", {
       device_id: capabilities.device_id, platform: capabilities.platform, shells: capabilities.shells,
-      mode: capabilities.mode, root: capabilities.root, wait_seconds: waitSeconds,
+      mode: capabilities.mode, root: capabilities.root, agent_signature: capabilities.agent_signature, wait_seconds: waitSeconds,
     }, { timeoutMs: (waitSeconds + 15) * 1000 });
   deviceTerminalResult = (id: string, value: { device_id: string; done: boolean; status: string; output: string; error?: string; exit_code?: number | null }) =>
     this.s.request<DeviceTerminalJob>("POST", `/api/device-terminal/jobs/${enc(id)}/result`, value, { timeoutMs: 90000 });

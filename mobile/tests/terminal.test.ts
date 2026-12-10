@@ -4,6 +4,7 @@ import test from "node:test";
 import { argsHash } from "../src/core/crypto";
 import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, unrestrictedTerminalPolicy, type DeviceTerminalJob } from "../src/core/terminal";
 import { writeTerminalOutput } from "../src/ui/terminalOutput";
+import { bindTerminalFocus } from "../src/ui/terminalFocus";
 
 const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
 
@@ -72,6 +73,21 @@ test("unrestricted policy overrides all stored restrictions but preserves the ch
   }), { mode: "extended", root: "C:\\Work", allowlist: [], manualSignature: false, agentSignature: false });
 });
 
+test("device poll serializes unrestricted agent_signature=false instead of relying on the safe server default", async () => {
+  const { DeckApi } = require("../src/core/api");
+  let body: any;
+  const api = new DeckApi({ request: async (_method: string, _path: string, value: unknown) => {
+    body = value;
+    return { job: null, stop_jobs: [], server_time: 1 };
+  } });
+  await api.deviceTerminalPoll({
+    device_id: "d-windows", platform: "windows", shells: ["powershell"], mode: "extended",
+    root: "C:\\Work", agent_signature: false,
+  }, 0);
+  assert.equal(body.mode, "extended");
+  assert.equal(body.agent_signature, false);
+});
+
 test("interactive SSH gets a longer session timeout without changing ordinary commands", () => {
   assert.equal(terminalCommandTimeout("ssh user@example.test"), 3600);
   assert.equal(terminalCommandTimeout("  SSH.EXE -V  "), 3600);
@@ -98,4 +114,32 @@ test("terminal output repaints after parsing and follows only an already bottom-
   writeTerminalOutput(term as never, "later output\r\n");
   parsed();
   assert.deepEqual(calls, [["write", "later output\r\n"], ["refresh", 0, 31]]);
+});
+
+test("terminal takes focus only from a direct click and releases it for chat input", () => {
+  let focused = 0;
+  let blurred = 0;
+  let onFocus = () => {};
+  let onRelease: (event: { target: unknown }) => void = () => {};
+  const doc = {
+    addEventListener(_type: string, callback: (event: { target: unknown }) => void) { onRelease = callback; },
+    removeEventListener() { onRelease = () => {}; },
+  };
+  const host = {
+    ownerDocument: doc,
+    contains(target: unknown) { return target === "inside"; },
+    addEventListener(_type: string, callback: () => void) { onFocus = callback; },
+    removeEventListener() { onFocus = () => {}; },
+  };
+  const term = { focus() { focused++; }, textarea: { blur() { blurred++; } } };
+  const release = bindTerminalFocus(host as never, term as never);
+  assert.equal(focused, 0, "binding must not steal focus from the composer");
+  onFocus();
+  assert.equal(focused, 1);
+  onRelease({ target: "inside" });
+  assert.equal(blurred, 0);
+  onRelease({ target: "chat-input" });
+  assert.equal(blurred, 1);
+  release();
+  assert.equal(blurred, 2);
 });

@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.27.1 — фактический unsigned poll и свободный фокус чата
+
+- `deviceTerminalPoll` явно сериализует `agent_signature=false`; исправлен обнаруженный в production случай extended+true и повторных approval.
+- Xterm больше не вызывает auto-focus. Прямой клик активирует терминал, клик вне него освобождает textarea для composer; async unmount безопасен.
+- Mobile 99 / 5 skipped, Windows 35 tests, backend 180 / 1 skipped. Space 0.26.0 не меняется, device acceptance повторяется на опубликованном патче.
+
 ### Приложение 0.27.0 — полный доступ терминала и разблокировка чата
 
 - Composer завершает run сразу по `done`/`cancelled`/`error`, закрывает поток и не ждёт отдельный SSE `end`.

@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.27.1 — 10 декабря 2026
+
+- Исправлен фактический повторный approval в полном доступе: `deviceTerminalPoll` вручную собирал body и не отправлял `agent_signature`. Production-журнал показал `mode=extended`, но `agent_signature=true`; теперь `false` сериализуется явно и сервер не возвращается к безопасному default.
+- Исправлен захват клавиатуры xterm: убраны автоматические `term.focus()` при монтировании и завершении async ConPTY start. Терминал получает фокус только по прямому клику, а pointerdown вне терминала освобождает скрытое textarea для composer.
+- Async start после unmount игнорируется, cleanup снимает listeners и делает blur. Финальные run events из 0.27.0 продолжают закрывать поток сразу.
+- Проверки: backend **180 passed / 1 skipped**, mobile **99 passed / 5 skipped**, Windows **35 passed**, TypeScript, lint и web export. Space 0.26.0 не меняется. Реальные composer и unsigned-команды требуют повторной device-приёмки.
+
+[Release 0.27.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.27.1) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.27.1/Fugu-Deck-Android-0.27.1-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.27.1/Fugu-Deck-Setup-0.27.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.27.1/SHA256SUMS.txt)
+
 ## 0.27.0 — 10 декабря 2026
 
 - Исправлена блокировка composer после терминала: финальные события `done`, `cancelled` и `error` сразу закрывают run stream и возвращают поле ввода, не дожидаясь отдельного SSE-кадра `end`. Повторный `onEnd` подавляется.

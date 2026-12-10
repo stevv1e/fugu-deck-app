@@ -18,6 +18,7 @@ import {
 } from "@/platform/terminal";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { Btn, Card, Chip, Loading, Notice, Row, Txt } from "@/ui/kit";
+import { bindTerminalFocus } from "@/ui/terminalFocus";
 import { writeTerminalOutput } from "@/ui/terminalOutput";
 import { MONO, useTheme } from "@/ui/theme";
 
@@ -70,7 +71,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     term.loadAddon(fit);
     term.open(host.current);
     fit.fit();
-    term.focus();
+    const releaseTerminalFocus = bindTerminalFocus(host.current, term);
 
     const resize = () => {
       fit.fit();
@@ -233,14 +234,14 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     });
 
     void startInteractiveTerminal(shell, caps.device_id).then((session) => {
+      if (disposed) return;
       if (session.snapshot) term.write(session.snapshot);
       cwd.current = session.cwd;
       onCwdChange(session.cwd);
       shellReady = session.ready;
       setReady(session.ready);
       resize();
-      term.focus();
-    }).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+    }).catch((cause) => { if (!disposed) setError(cause instanceof Error ? cause.message : String(cause)); });
 
     return () => {
       disposed = true;
@@ -248,6 +249,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
       unsubscribe();
       observer.disconnect();
       stream?.close();
+      releaseTerminalFocus();
       term.dispose();
     };
   }, [api, caps?.device_id, caps?.root, cid, compact, onCwdChange, p.accent, p.bg, p.text, refresh, shell]);
