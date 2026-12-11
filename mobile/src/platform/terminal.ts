@@ -37,6 +37,8 @@ type DesktopTerminal = {
   terminalSessionCancel(): Promise<void>;
   terminalSessionResize(cols: number, rows: number): Promise<void>;
   terminalSessionClose(): Promise<void>;
+  terminalClipboardRead(): Promise<string>;
+  terminalClipboardWrite(value: string): Promise<void>;
   onTerminalSession(callback: (event: InteractiveTerminalEvent) => void): () => void;
 };
 
@@ -136,6 +138,18 @@ export async function resizeInteractiveTerminal(cols: number, rows: number): Pro
 
 export async function closeInteractiveTerminal(): Promise<void> {
   await desktop()?.terminalSessionClose?.();
+}
+
+export async function readTerminalClipboard(): Promise<string> {
+  const bridge = desktop();
+  if (!bridge?.terminalClipboardRead) throw new Error("Буфер обмена доступен только в новом приложении Windows");
+  return bridge.terminalClipboardRead();
+}
+
+export async function writeTerminalClipboard(value: string): Promise<void> {
+  const bridge = desktop();
+  if (!bridge?.terminalClipboardWrite) throw new Error("Буфер обмена доступен только в новом приложении Windows");
+  await bridge.terminalClipboardWrite(value);
 }
 
 export function onInteractiveTerminal(callback: (event: InteractiveTerminalEvent) => void): () => void {

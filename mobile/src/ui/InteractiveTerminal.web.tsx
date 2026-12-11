@@ -11,13 +11,16 @@ import type { RunEvent } from "@/core/types";
 import {
   cancelInteractiveTerminal,
   onInteractiveTerminal,
+  readTerminalClipboard,
   resizeInteractiveTerminal,
   startInteractiveTerminal,
   submitInteractiveTerminal,
   writeInteractiveTerminal,
+  writeTerminalClipboard,
 } from "@/platform/terminal";
 import { useDeviceTerminal } from "@/state/deviceTerminal";
 import { Btn, Card, Chip, Loading, Notice, Row, Txt } from "@/ui/kit";
+import { cleanTerminalPaste, bindTerminalClipboard } from "@/ui/terminalClipboard";
 import { bindTerminalFocus } from "@/ui/terminalFocus";
 import { writeTerminalOutput } from "@/ui/terminalOutput";
 import { MONO, useTheme } from "@/ui/theme";
@@ -172,6 +175,19 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
       }).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
     };
 
+    const insertText = (data: string) => {
+      const clean = cleanTerminalPaste(data);
+      if (!clean) return;
+      if (active) {
+        void writeInteractiveTerminal(clean).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+        return;
+      }
+      buffer = buffer.slice(0, cursor) + clean + buffer.slice(cursor);
+      cursor += clean.length;
+      updateRisk();
+      void writeInteractiveTerminal(clean).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+    };
+
     const onData = term.onData((data) => {
       if (!shellReady) return;
       if (data === "\x03") {
@@ -179,7 +195,8 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         return;
       }
       if (active) {
-        if (data) void writeInteractiveTerminal(data).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+        if (data.startsWith("\x1b[200~") || (data.length > 1 && /[\r\n]/.test(data))) insertText(data);
+        else if (data) void writeInteractiveTerminal(data).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
         return;
       }
       if (data === "\r" || data === "\n") {
@@ -224,14 +241,15 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
         }
         return;
       }
+      if (data.startsWith("\x1b[200~")) {
+        insertText(data);
+        return;
+      }
       if (data.startsWith("\x1b")) return;
-      const clean = data.replace(/[\r\n\0]/g, "");
-      if (!clean) return;
-      buffer = buffer.slice(0, cursor) + clean + buffer.slice(cursor);
-      cursor += clean.length;
-      updateRisk();
-      void writeInteractiveTerminal(clean).catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
+      insertText(data);
     });
+    const releaseClipboard = bindTerminalClipboard(term, readTerminalClipboard, writeTerminalClipboard, insertText,
+      (cause) => setError(cause instanceof Error ? cause.message : String(cause)));
 
     void startInteractiveTerminal(shell, caps.device_id).then((session) => {
       if (disposed) return;
@@ -249,6 +267,7 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
       unsubscribe();
       observer.disconnect();
       stream?.close();
+      releaseClipboard();
       releaseTerminalFocus();
       term.dispose();
     };

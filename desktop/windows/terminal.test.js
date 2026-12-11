@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { WindowsTerminal, cleanEnvironment, commandRisk, inside } = require("./terminal");
+const { WindowsTerminal, cleanEnvironment, commandRisk, inside, registerTerminal } = require("./terminal");
 
 function fixture(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-terminal-"));
@@ -263,20 +263,20 @@ test("agent attaches to a manual SSH session and finishes commands without closi
   manager.start(sender, request(root, {
     id: "job-agent-attach", command: "hostname", origin: "agent", attach_job_id: parent.id,
   }));
-  assert.match(spawned[0].pty.writes.at(-1), /^hostname\n__fugu_rc=/);
+  assert.match(spawned[0].pty.writes.at(-1), /^stty -echo\nhostname\n__fugu_rc=/);
   assert.match(spawned[0].pty.writes.at(-1), /printf/);
-  const echo = "hostname\r\n__fugu_rc=$?; __fugu_cwd=$(pwd | base\ne64 -w0); " +
-    String.raw`printf '\033]633;D;%s;%s;\a' "$__fugu_` + "\x1b[31m" + String.raw`rc" "$__fugu_cwd"` + "\r\n";
+  assert.match(spawned[0].pty.writes.at(-1), /; stty echo\r$/);
+  const echo = "stty -\n-\x1b[31mecho\r\n";
   for (let offset = 0; offset < echo.length; offset += 7) spawned[0].pty.data(echo.slice(offset, offset + 7));
   const remoteCwd = Buffer.from("/root", "utf8").toString("base64");
   spawned[0].pty.data(`\x1b[32msrv-example\x1b[0m\r\n\x1b]633;D;0;${remoteCwd}\x07`);
   assert.equal(manager.read(sender, "job-agent-attach").status, "done");
   assert.match(manager.read(sender, "job-agent-attach").output, /srv-example/);
-  assert.doesNotMatch(manager.read(sender, "job-agent-attach").output, /__fugu|633;D/);
+  assert.doesNotMatch(manager.read(sender, "job-agent-attach").output, /__fugu|633;D|stty/);
   const restored = manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
   assert.match(restored.snapshot, /hostname[\s\S]*srv-example/);
   assert.ok(restored.snapshot.includes("\x1b[32msrv-example"));
-  assert.doesNotMatch(restored.snapshot, /__fugu|633;D/);
+  assert.doesNotMatch(restored.snapshot, /__fugu|633;D|stty/);
   assert.equal(manager.read(sender, parent.id).status, "running");
   manager.start(sender, request(root, {
     id: "job-agent-stop", command: "uptime", origin: "agent", attach_job_id: parent.id, approval: "signed",
@@ -312,4 +312,20 @@ test("attach is limited to an agent command on the exact manual parent and keeps
   }));
   assert.equal(automatic.status, "running");
   assert.equal(manager.read(sender, parent.id).status, "running");
+});
+
+test("terminal clipboard IPC is limited to the application window", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-clipboard-"));
+  const handlers = new Map();
+  const written = [];
+  registerTerminal({ handle(name, fn) { handlers.set(name, fn); } }, () => root, {}, {
+    readText: () => "clipboard text",
+    writeText: (value) => written.push(value),
+  });
+  const event = { senderFrame: { url: "fugu-app://bundle/" }, sender: { getURL: () => "fugu-app://bundle/" } };
+  assert.equal(handlers.get("terminal:clipboard:read")(event), "clipboard text");
+  handlers.get("terminal:clipboard:write")(event, "selected text");
+  assert.deepEqual(written, ["selected text"]);
+  const foreign = { senderFrame: { url: "https://evil.example" }, sender: { getURL: () => "https://evil.example" } };
+  assert.throws(() => handlers.get("terminal:clipboard:read")(foreign), /только окну Fugu Deck/);
 });

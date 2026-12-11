@@ -2,6 +2,16 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.29.3 — 11 декабря 2026
+
+- Attached SSH использует `stty -echo` перед командой агента и `stty echo` после status marker. Длинная `__fugu_rc`/`__fugu_cwd`-обёртка больше не попадает в remote echo даже при backspace, soft-wrap и ANSI; команда отображается локально.
+- Проверен настоящий POSIX PTY: служебные команды отсутствуют в потоке, обычный вывод виден один раз, terminal echo восстанавливается.
+- В Windows-терминале работают **Ctrl+V / Ctrl+Shift+V** для системной вставки и **Ctrl+Shift+C** для копирования выделения. Поддержан bracketed paste.
+- Многострочная вставка заменяет переносы пробелами и не отправляет Enter; обычный ввод в активную PTY сохраняется. Clipboard IPC ограничен окном приложения и 1 МиБ.
+- Windows **36 passed**, добавлены mobile clipboard regression и Electron IPC negative test. Space не меняется.
+
+[Release 0.29.3](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.29.3) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.3/Fugu-Deck-Android-0.29.3-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.3/Fugu-Deck-Setup-0.29.3.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.3/SHA256SUMS.txt)
+
 ## 0.29.2 — 11 декабря 2026
 
 - Исправлено отображение служебной attached SSH-обёртки при мягких переносах ConPTY: newline и повтор пограничного символа (`base\ne64`, `fin\nnd`) больше не обходят фильтр.

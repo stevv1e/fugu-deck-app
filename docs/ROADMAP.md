@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.29.3 — clipboard и отключение remote echo
+
+- Attached SSH оборачивается в `stty -echo`/`stty echo`, поэтому служебная длинная команда не эхируется независимо от backspace/ConPTY. Настоящий POSIX PTY проверен.
+- Ctrl+V/Ctrl+Shift+V вставляет системный clipboard, Ctrl+Shift+C копирует выделение; bracketed paste очищается без автоматического Enter. Clipboard IPC ограничен приложением.
+- Windows 36 tests, mobile clipboard и IPC negative regressions. Space 0.29.0 не меняется.
+
 ### Приложение 0.29.2 — ConPTY soft-wrap regression
 
 - Stateful attached echo filter распознаёт newline, повтор пограничного символа ConPTY и ANSI внутри служебной обёртки.

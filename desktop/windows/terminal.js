@@ -59,6 +59,7 @@ function stripAnsi(value) {
     .replace(/\r/g, "");
 }
 
+const ATTACHED_ECHO_COMMAND = "stty -echo";
 const ATTACHED_STATUS_COMMAND = String.raw`__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\033]633;D;%s;%s;\a' "$__fugu_rc" "$__fugu_cwd"`;
 
 function filterAttachedEcho(session, value) {
@@ -297,7 +298,7 @@ class WindowsTerminal {
   }
 
   startInteractiveJob(sender, session, job, timeout) {
-    if (session.current) return this.startAttachedJob(session, job, timeout);
+    if (session.current) return this.startAttachedJob(sender, session, job, timeout);
     session.current = job;
     job.interactive = session;
     job.pty = session.pty;
@@ -320,17 +321,21 @@ class WindowsTerminal {
     return this.publicJob(job);
   }
 
-  startAttachedJob(session, job, timeout) {
+  startAttachedJob(sender, session, job, timeout) {
     const parent = session.current;
     if (!parent || parent.id !== job.attach_job_id || parent.origin !== "manual" || job.origin !== "agent" ||
       !/^ssh(?:\.exe)?\s/i.test(parent.command)) {
       throw new Error("Прикрепиться можно только к активной ручной SSH-сессии");
     }
     session.attached = job;
-    session.attachedEcho = { command: ATTACHED_STATUS_COMMAND, buffer: "", index: 0, done: false };
+    session.attachedEcho = { command: ATTACHED_ECHO_COMMAND, buffer: "", index: 0, done: false };
     job.interactive = session;
     job.pty = session.pty;
-    session.pty.write(`${job.command}\n${ATTACHED_STATUS_COMMAND}\r`);
+    const commandEcho = `${job.command}\r\n`;
+    session.output = (session.output + commandEcho).slice(-MAX_OUTPUT);
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: commandEcho, cwd: session.cwd });
+    this.append(job, commandEcho);
+    session.pty.write(`${ATTACHED_ECHO_COMMAND}\n${job.command}\n${ATTACHED_STATUS_COMMAND}; stty echo\r`);
     job.timer = setTimeout(() => {
       if (job.status !== "running") return;
       job.status = "timeout";
@@ -544,7 +549,7 @@ class WindowsTerminal {
   }
 }
 
-function registerTerminal(ipcMain, documents, dialog) {
+function registerTerminal(ipcMain, documents, dialog, clipboard) {
   const manager = new WindowsTerminal(documents);
   ipcMain.handle("terminal:capabilities", (event) => manager.capabilities(checked(event)));
   ipcMain.handle("terminal:configure", (event, value) => manager.configure(checked(event), value));
@@ -558,6 +563,16 @@ function registerTerminal(ipcMain, documents, dialog) {
   ipcMain.handle("terminal:session:cancel", (event) => manager.sessionCancel(checked(event)));
   ipcMain.handle("terminal:session:resize", (event, cols, rows) => manager.sessionResize(checked(event), cols, rows));
   ipcMain.handle("terminal:session:close", (event) => manager.sessionClose(checked(event)));
+  if (clipboard) {
+    ipcMain.handle("terminal:clipboard:read", (event) => {
+      checked(event);
+      return clipboard.readText().slice(0, 1024 * 1024);
+    });
+    ipcMain.handle("terminal:clipboard:write", (event, value) => {
+      checked(event);
+      clipboard.writeText(String(value || "").slice(0, 1024 * 1024));
+    });
+  }
   ipcMain.handle("terminal:choose-root", async (event) => {
     checked(event);
     const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });

@@ -4,6 +4,7 @@ import test from "node:test";
 import { argsHash } from "../src/core/crypto";
 import { terminalCommandRisk, terminalCommandTimeout, terminalJobAllowed, unrestrictedTerminalPolicy, type DeviceTerminalJob } from "../src/core/terminal";
 import { writeTerminalOutput } from "../src/ui/terminalOutput";
+import { bindTerminalClipboard, cleanTerminalPaste } from "../src/ui/terminalClipboard";
 import { bindTerminalFocus } from "../src/ui/terminalFocus";
 
 const rawArgs = { device_id: "d-windows", command: "New-Item x", cwd: "C:\\Work", shell: "powershell", wait: true };
@@ -142,4 +143,32 @@ test("terminal takes focus only from a direct click and releases it for chat inp
   assert.equal(blurred, 1);
   release();
   assert.equal(blurred, 2);
+});
+
+test("terminal clipboard pastes sanitized system text and copies the xterm selection", async () => {
+  let handler: (event: KeyboardEvent) => boolean = () => true;
+  const inserted: string[] = [];
+  const copied: string[] = [];
+  const term = {
+    hasSelection: () => true,
+    getSelection: () => "selected text",
+    attachCustomKeyEventHandler(fn: (event: KeyboardEvent) => boolean) { handler = fn; },
+  };
+  const release = bindTerminalClipboard(term as never,
+    async () => "\x1b[200~git status\r\npwd\x1b[201~",
+    async (value) => { copied.push(value); },
+    (value) => inserted.push(value),
+    (cause) => { throw cause; });
+  let prevented = 0;
+  const event = { type: "keydown", key: "v", ctrlKey: true, shiftKey: true, altKey: false, preventDefault() { prevented += 1; } };
+  assert.equal(handler(event as KeyboardEvent), false);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(inserted, ["git status pwd"]);
+  assert.equal(prevented, 1);
+  assert.equal(handler({ ...event, key: "c" } as KeyboardEvent), false);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(copied, ["selected text"]);
+  assert.equal(cleanTerminalPaste("first\r\nsecond\0"), "first second");
+  release();
+  assert.equal(handler(event as KeyboardEvent), true);
 });
