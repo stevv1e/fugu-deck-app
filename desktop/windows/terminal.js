@@ -59,6 +59,43 @@ function stripAnsi(value) {
     .replace(/\r/g, "");
 }
 
+const ATTACHED_STATUS_COMMAND = String.raw`__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\033]633;D;%s;%s;\a' "$__fugu_rc" "$__fugu_cwd"`;
+
+function filterAttachedEcho(session, value) {
+  const state = session.attachedEcho;
+  if (!state) return value;
+  let rest = state.buffer + value;
+  state.buffer = "";
+  let output = "";
+  while (rest) {
+    if (state.done) {
+      if (rest === "\r") {
+        state.buffer = rest;
+        return output;
+      }
+      rest = rest.replace(/^(?:\r\n|\r|\n)/, "");
+      session.attachedEcho = null;
+      output += rest;
+      break;
+    }
+    const start = rest.indexOf(state.command);
+    if (start >= 0) {
+      output += rest.slice(0, start);
+      rest = rest.slice(start + state.command.length);
+      state.done = true;
+      continue;
+    }
+    let keep = 0;
+    for (let size = Math.min(state.command.length - 1, rest.length); size > 0; size -= 1) {
+      if (state.command.startsWith(rest.slice(-size))) { keep = size; break; }
+    }
+    output += rest.slice(0, rest.length - keep);
+    state.buffer = keep ? rest.slice(-keep) : "";
+    break;
+  }
+  return output;
+}
+
 class WindowsTerminal {
   constructor(documents, options = {}) {
     this.documents = documents;
@@ -256,9 +293,10 @@ class WindowsTerminal {
       throw new Error("Прикрепиться можно только к активной ручной SSH-сессии");
     }
     session.attached = job;
+    session.attachedEcho = { command: ATTACHED_STATUS_COMMAND, buffer: "", done: false };
     job.interactive = session;
     job.pty = session.pty;
-    session.pty.write(`${job.command}\n__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\\033]633;D;%s;%s;\\a' "$__fugu_rc" "$__fugu_cwd"\r`);
+    session.pty.write(`${job.command}\n${ATTACHED_STATUS_COMMAND}\r`);
     job.timer = setTimeout(() => {
       if (job.status !== "running") return;
       job.status = "timeout";
@@ -296,6 +334,7 @@ class WindowsTerminal {
       rest = rest.slice(end + 1);
       session.filter = "";
     }
+    output = filterAttachedEcho(session, output);
     if (!output) return;
     session.output = (session.output + output).slice(-MAX_OUTPUT);
     if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: output, cwd: session.cwd });

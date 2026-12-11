@@ -2,6 +2,14 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.29.1 — 11 декабря 2026
+
+- В Windows скрыто echo служебной обёртки `__fugu_rc`, `__fugu_cwd` и OSC status marker при выполнении агентом команды внутри ручной SSH-сессии.
+- В терминале и журнале остаются только команда агента, её обычный вывод и prompt. Exit code, удалённый cwd, timeout и сохранение parent SSH-сессии работают как прежде.
+- Потоковый фильтр проверен при разбиении echo на пакеты по 7 байт. Windows **35 passed**; серверная часть и SQLite schema не меняются.
+
+[Release 0.29.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.29.1) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.1/Fugu-Deck-Android-0.29.1-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.1/Fugu-Deck-Setup-0.29.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.1/SHA256SUMS.txt)
+
 ## 0.29.0 / Space 0.29.0 / SQLite v38 — 10 декабря 2026
 
 - **Typed Artifacts:** инструмент `present_result` создаёт и обновляет сохраняемые результаты. Поддержаны markdown, table, chart, form, diff, file, terminal, approval, media, source и artifact references. HTML/JavaScript и неизвестные блоки отклоняются.

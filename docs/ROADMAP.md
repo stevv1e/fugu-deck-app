@@ -26,6 +26,11 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.29.1 — чистый attached SSH-терминал
+
+- Echo служебных `__fugu_rc`/`__fugu_cwd` и OSC status marker больше не отображается и не попадает в журнал attached job.
+- Потоковая фильтрация сохраняет exit code, remote cwd, обычный вывод и parent SSH-сессию. Windows 35 tests; Space 0.29.0 и schema v38 не меняются.
+
 ### Приложение и Space 0.29.0 / SQLite v38 — visual UX и typed Artifacts
 
 - `present_result` сохраняет typed blocks и ревизии; клиент отображает отчёты, таблицы, графики, формы, diff, файлы и источники без executable HTML/JS.

@@ -265,10 +265,16 @@ test("agent attaches to a manual SSH session and finishes commands without closi
   }));
   assert.match(spawned[0].pty.writes.at(-1), /^hostname\n__fugu_rc=/);
   assert.match(spawned[0].pty.writes.at(-1), /printf/);
+  const echo = "hostname\r\n" + String.raw`__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\033]633;D;%s;%s;\a' "$__fugu_rc" "$__fugu_cwd"` + "\r\n";
+  for (let offset = 0; offset < echo.length; offset += 7) spawned[0].pty.data(echo.slice(offset, offset + 7));
   const remoteCwd = Buffer.from("/root", "utf8").toString("base64");
   spawned[0].pty.data(`srv-example\r\n\x1b]633;D;0;${remoteCwd}\x07`);
   assert.equal(manager.read(sender, "job-agent-attach").status, "done");
   assert.match(manager.read(sender, "job-agent-attach").output, /srv-example/);
+  assert.doesNotMatch(manager.read(sender, "job-agent-attach").output, /__fugu|633;D/);
+  const restored = manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  assert.match(restored.snapshot, /hostname[\s\S]*srv-example/);
+  assert.doesNotMatch(restored.snapshot, /__fugu|633;D/);
   assert.equal(manager.read(sender, parent.id).status, "running");
   manager.start(sender, request(root, {
     id: "job-agent-stop", command: "uptime", origin: "agent", attach_job_id: parent.id, approval: "signed",
