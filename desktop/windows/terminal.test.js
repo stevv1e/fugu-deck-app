@@ -247,7 +247,7 @@ test("interactive SSH forwards host key and password input only while its job is
   assert.deepEqual(spawned[0].pty.writes, ["yes\r", "secret-password\r"]);
   assert.equal(spawned.length, 1);
   assert.equal(manager.jobs(sender).length, 1);
-  const marker = `\x1b]633;D;0;${Buffer.from(root, "utf8").toString("base64")}\x07`;
+  const marker = `\x1b]633;D;0;${Buffer.from("C:\\Users\\BSPB\\Documents\\Fugu Deck", "utf8").toString("base64")}\x07`;
   spawned[0].pty.data(marker);
   assert.equal(manager.read(sender, "job-123456").status, "done");
   manager.sessionInput(sender, "New-Item should-not-run\r");
@@ -290,6 +290,34 @@ test("agent attaches to a manual SSH session and finishes commands without closi
   manager.stop(sender, parent.id);
   assert.equal(manager.read(sender, parent.id).status, "cancelled");
   assert.equal(manager.read(sender, "job-agent-cancel").status, "cancelled");
+});
+
+test("remote prompt cannot close SSH parent or leak local commands into it", () => {
+  const { root, sender, manager, spawned } = fixture();
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  manager.sessionSubmit(sender, "ssh root@example.test");
+  const parent = request(root, { command: "ssh root@example.test", origin: "manual", allow_unsigned_manual: true });
+  manager.start(sender, parent);
+  const remoteCwd = Buffer.from("/root", "utf8").toString("base64");
+  spawned[0].pty.data(`\x1b]633;D;0;${remoteCwd}\x07`);
+  assert.equal(manager.read(sender, parent.id).status, "running");
+  assert.throws(() => manager.sessionSubmit(sender, "hostname"), /Дождитесь завершения/);
+  const beforeRejected = spawned[0].pty.writes.length;
+  assert.throws(() => manager.start(sender, request(root, { id: "job-no-attach", command: "hostname", origin: "agent" })), /активной ручной SSH-сессии/);
+  assert.equal(spawned[0].pty.writes.length, beforeRejected);
+  assert.equal(manager.jobs(sender).some((job) => job.id === "job-no-attach"), false);
+  manager.start(sender, request(root, { id: "job-attached-ok", command: "hostname", origin: "agent", attach_job_id: parent.id }));
+  spawned[0].pty.data(`\x1b]633;D;0;${remoteCwd}\x07`);
+  assert.equal(manager.read(sender, "job-attached-ok").status, "done");
+  assert.equal(manager.read(sender, parent.id).status, "running");
+  const beforeSecondReject = spawned[0].pty.writes.length;
+  assert.throws(() => manager.start(sender, request(root, { id: "job-no-attach-2", command: "hostname", origin: "agent" })), /активной ручной SSH-сессии/);
+  assert.equal(spawned[0].pty.writes.length, beforeSecondReject);
+  assert.equal(manager.jobs(sender).some((job) => job.id === "job-no-attach-2"), false);
+  const localCwd = Buffer.from("C:\\Users\\BSPB\\Documents\\Fugu Deck", "utf8").toString("base64");
+  spawned[0].pty.data(`\x1b]633;D;0;${localCwd}\x07`);
+  assert.equal(manager.read(sender, parent.id).status, "done");
+  assert.equal(manager.start(sender, request(root, { id: "job-local-next", origin: "agent" })).status, "running");
 });
 
 test("attach is limited to an agent command on the exact manual parent and keeps signature policy", () => {

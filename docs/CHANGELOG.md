@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.29.4 — 11 декабря 2026
+
+- **Hotfix:** remote OSC-marker больше не помечает ручную SSH-сессию завершённой. Добавлен persistent `sshParent` до настоящего локального выхода из SSH.
+- Команда агента без точного `attach_job_id` отклоняется внутри SSH до записи в PTY и не остаётся ложной `running`-записью. Это устраняет попадание `Set-Location` и других PowerShell-команд в Linux.
+- `stty -echo`/`stty echo` и clipboard 0.29.3 сохранены. После настоящего выхода из SSH локальные команды снова разрешены.
+- Regression повторяет remote marker, две запрещённые команды без attach, attached completion и локальный выход. Windows **37 passed**; Space не меняется.
+
+[Release 0.29.4](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.29.4) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.4/Fugu-Deck-Android-0.29.4-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.4/Fugu-Deck-Setup-0.29.4.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.4/SHA256SUMS.txt)
+
 ## 0.29.3 — 11 декабря 2026
 
 - Attached SSH использует `stty -echo` перед командой агента и `stty echo` после status marker. Длинная `__fugu_rc`/`__fugu_cwd`-обёртка больше не попадает в remote echo даже при backspace, soft-wrap и ANSI; команда отображается локально.

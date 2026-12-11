@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.29.4 — persistent SSH parent hotfix
+
+- `sshParent` не завершается remote OSC-marker; только настоящий локальный выход из SSH освобождает PTY.
+- Запуск без attach внутри SSH отклоняется до ввода и не создаёт phantom running job. PowerShell `Set-Location` больше не попадает в Linux.
+- Windows 37 tests, clipboard и `stty` сохраняются. Space 0.29.0 не меняется.
+
 ### Приложение 0.29.3 — clipboard и отключение remote echo
 
 - Attached SSH оборачивается в `stty -echo`/`stty echo`, поэтому служебная длинная команда не эхируется независимо от backspace/ConPTY. Настоящий POSIX PTY проверен.
