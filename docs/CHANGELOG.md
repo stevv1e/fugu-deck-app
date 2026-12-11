@@ -2,6 +2,19 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.30.0 / Space 0.30.0 / SQLite v39 — 11 декабря 2026
+
+- **Terminal Protocol 1.1:** каждая attached/dedicated команда получает случайный 128-bit nonce. Чужой или повреждённый OSC-marker больше не может завершить job или подменить cwd.
+- **Dedicated SSH channel:** при успешном BatchMode probe агент подключается отдельным SSH-процессом с теми же target/ключами и `-T`, без ControlMaster и без повторного выполнения команды. При недоступной неинтерактивной аутентификации используется guarded attached subshell.
+- **Attached subshell:** `stty -echo`/`stty echo`, `trap … EXIT`, неинтерактивные `GIT_PAGER`, `PAGER` и `GIT_TERMINAL_PROMPT`. Служебная обёртка не эхируется, remote cwd не меняет пользовательский shell.
+- Persistent `sshParent`, строгая очередь и запрет ввода во время agent job. Parser buffers разделены по каналам; local/remote cwd и `channel` возвращаются в журнале и доступны модели.
+- Stop/timeout останавливает только нужный процесс и восстанавливает terminal state. Dedicated job не убивает parent.
+- Секреты и private keys маскируются перед сохранением вывода. Кнопка **«Очистить»** удаляет локальный snapshot и output журнала, не закрывая SSH.
+- Clipboard Ctrl+V/Ctrl+Shift+V/Ctrl+Shift+C сохранён. SQLite schema v39 добавляет `channel` и `remote_cwd`.
+- Проверки: Windows **44 passed / 1 skipped на Linux**, 40 fuzz-задач, настоящий attached и dedicated POSIX PTY, mobile TypeScript/lint. На Windows runner добавлен реальный ConPTY/OpenSSH smoke.
+
+[Release 0.30.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.30.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.0/Fugu-Deck-Android-0.30.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.0/Fugu-Deck-Setup-0.30.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.0/SHA256SUMS.txt)
+
 ## 0.29.4 — 11 декабря 2026
 
 - **Hotfix:** remote OSC-marker больше не помечает ручную SSH-сессию завершённой. Добавлен persistent `sshParent` до настоящего локального выхода из SSH.

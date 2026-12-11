@@ -190,6 +190,8 @@ async def test_media_checkpoint_migration_from_v29(tmp_path: Path):
     await db._exec("ALTER TABLE sync_blobs DROP COLUMN revision")
     await db._exec("ALTER TABLE conversations DROP COLUMN mode")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
     await db._exec("DELETE FROM schema_version")
     await db._exec("INSERT INTO schema_version (v) VALUES (29)")
     await db.close()
@@ -201,7 +203,7 @@ async def test_media_checkpoint_migration_from_v29(tmp_path: Path):
     job = await db.create_media_job("c", att["id"], "pdf", "worker", "u", {"start": 4, "end": 8})
     assert job["options"] == {"start": 4, "end": 8} and job["checkpoint"] == {}
     version = await db._one("SELECT v FROM schema_version")
-    assert version["v"] == 38
+    assert version["v"] == 39
     sync = await db.get_sync("u")
     assert sync["revision"] == 0
     await db.close()

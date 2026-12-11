@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
+const { newNonce, attachedSequence, dedicatedSequence, dedicatedSshArgs, redactSecrets, plainTerminalText } = require("./terminalProtocol");
 
 const MAX_OUTPUT = 512 * 1024;
 const MODES = new Set(["read", "workspace", "allowlist", "extended"]);
@@ -60,7 +61,6 @@ function stripAnsi(value) {
 }
 
 const ATTACHED_ECHO_COMMAND = "stty -echo";
-const ATTACHED_STATUS_COMMAND = String.raw`__fugu_rc=$?; __fugu_cwd=$(pwd | base64 -w0); printf '\033]633;D;%s;%s;\a' "$__fugu_rc" "$__fugu_cwd"`;
 
 function filterAttachedEcho(session, value) {
   const state = session.attachedEcho;
@@ -135,6 +135,8 @@ class WindowsTerminal {
   constructor(documents, options = {}) {
     this.documents = documents;
     this.spawnPty = options.spawnPty;
+    this.enableDedicated = options.enableDedicated ?? !options.spawnPty;
+    this.openSSH = options.openSSH || "C:\\Windows\\System32\\OpenSSH\\ssh.exe";
     this.killTree = options.killTree || ((pid) => execFile(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, env: { SystemRoot: process.env.SystemRoot || "C:\\Windows" } }, () => {}));
     this.sessions = new Map();
   }
@@ -267,7 +269,7 @@ class WindowsTerminal {
       ? ["/D", "/V", "/K", "prompt $E]633;D;0;$P$G"]
       : ["-NoLogo", "-NoProfile", "-NoExit", "-Command", 'function global:prompt { $code = if ($?) { 0 } elseif ($null -eq $global:LASTEXITCODE) { 1 } else { $global:LASTEXITCODE }; $raw = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path)); "$([char]27)]633;D;$code;$raw$([char]7)PS $((Get-Location).Path)> " }'];
     const session = {
-      shell, deviceId: state.deviceId, cwd: state.root, pty: null, current: null, attached: null, sshParent: null, awaiting: "", ready: false, closed: false,
+      shell, deviceId: state.deviceId, cwd: state.root, remoteCwd: "", dedicated: "unknown", pty: null, current: null, attached: null, sshParent: null, awaiting: "", ready: false, closed: false,
       buffer: "", filter: "", output: "", editing: false, cols: 120, rows: 32,
     };
     try {
@@ -305,7 +307,12 @@ class WindowsTerminal {
   startInteractiveJob(sender, session, job, timeout) {
     if (session.current || session.sshParent) return this.startAttachedJob(sender, session, job, timeout);
     session.current = job;
-    if (job.origin === "manual" && /^ssh(?:\.exe)?\s/i.test(job.command)) session.sshParent = job;
+    if (job.origin === "manual" && /^ssh(?:\.exe)?\s/i.test(job.command)) {
+      session.sshParent = job;
+      session.remoteCwd = "";
+      session.dedicated = "unknown";
+      this.probeDedicated(session, job);
+    }
     job.interactive = session;
     job.pty = session.pty;
     const typed = session.awaiting && session.awaiting === job.command;
@@ -333,15 +340,77 @@ class WindowsTerminal {
       !/^ssh(?:\.exe)?\s/i.test(parent.command)) {
       throw new Error("Прикрепиться можно только к активной ручной SSH-сессии");
     }
+    if (session.attached?.status === "running") throw new Error("Дождитесь завершения команды агента в SSH-сессии");
+    if (session.dedicated === "available") return this.startDedicatedJob(sender, session, job, timeout);
+    return this.startAttachedShellJob(sender, session, job, timeout);
+  }
+
+  startAttachedShellJob(sender, session, job, timeout) {
     session.attached = job;
     session.attachedEcho = { command: ATTACHED_ECHO_COMMAND, buffer: "", index: 0, done: false };
     job.interactive = session;
     job.pty = session.pty;
-    const commandEcho = `${job.command}\r\n`;
-    session.output = (session.output + commandEcho).slice(-MAX_OUTPUT);
-    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: commandEcho, cwd: session.cwd });
-    this.append(job, commandEcho);
-    session.pty.write(`${ATTACHED_ECHO_COMMAND}\n${job.command}\n${ATTACHED_STATUS_COMMAND}; stty echo\r`);
+    job.channel = "attached";
+    job.nonce = newNonce();
+    job.remote_cwd = session.remoteCwd;
+    this.emitSessionText(sender, session, job, `${job.command}\r\n`);
+    session.pty.write(attachedSequence(job.command, job.nonce, session.remoteCwd));
+    this.armJob(job, timeout);
+    return this.publicJob(job);
+  }
+
+  startDedicatedJob(sender, session, job, timeout) {
+    job.nonce = newNonce();
+    job.channel = "dedicated";
+    job.remote_cwd = session.remoteCwd;
+    const args = dedicatedSshArgs(session.sshParent.command, dedicatedSequence(job.command, job.nonce, session.remoteCwd));
+    if (!args) {
+      session.dedicated = "unavailable";
+      return this.startAttachedShellJob(sender, session, job, timeout);
+    }
+    const spawn = this.spawnPty || require("node-pty").spawn;
+    try {
+      job.pty = spawn(this.openSSH, args, { name: "fugu-ssh-agent", cwd: session.cwd, env: cleanEnvironment(session.cwd), useConpty: true, cols: 120, rows: 32 });
+    } catch {
+      session.dedicated = "unavailable";
+      return this.startAttachedShellJob(sender, session, job, timeout);
+    }
+    session.attached = job;
+    job.dedicatedSession = session;
+    job.pty.onData((data) => this.interactiveData(sender, session, data, job));
+    job.pty.onExit(({ exitCode }) => {
+      if (job.timer) clearTimeout(job.timer);
+      if (job.status === "running") {
+        job.status = "error";
+        job.error = "SSH channel завершился без status marker";
+        job.exit_code = exitCode;
+        job.finished_at = Date.now() / 1000;
+      }
+      if (session.attached === job) session.attached = null;
+    });
+    this.emitSessionText(sender, session, job, `${job.command}\r\n`);
+    this.armJob(job, timeout);
+    return this.publicJob(job);
+  }
+
+  probeDedicated(session, parent) {
+    if (!this.enableDedicated) return;
+    const args = dedicatedSshArgs(parent.command, "", true);
+    if (!args) { session.dedicated = "unavailable"; return; }
+    session.dedicated = "checking";
+    const spawn = this.spawnPty || require("node-pty").spawn;
+    try {
+      const probe = spawn(this.openSSH, args, { name: "fugu-ssh-probe", cwd: session.cwd, env: cleanEnvironment(session.cwd), useConpty: true, cols: 120, rows: 32 });
+      probe.onData(() => {});
+      probe.onExit(({ exitCode }) => {
+        if (session.sshParent === parent) session.dedicated = exitCode === 0 ? "available" : "unavailable";
+      });
+    } catch {
+      session.dedicated = "unavailable";
+    }
+  }
+
+  armJob(job, timeout) {
     job.timer = setTimeout(() => {
       if (job.status !== "running") return;
       job.status = "timeout";
@@ -349,12 +418,18 @@ class WindowsTerminal {
       this.kill(job);
     }, timeout * 1000);
     job.timer.unref?.();
-    return this.publicJob(job);
   }
 
-  interactiveData(sender, session, data) {
+  emitSessionText(sender, session, job, value) {
+    const safe = redactSecrets(value);
+    session.output = (session.output + safe).slice(-MAX_OUTPUT);
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: safe, cwd: session.sshParent ? session.remoteCwd : session.cwd });
+    if (job) this.append(job, plainTerminalText(safe));
+  }
+
+  interactiveData(sender, session, data, stream = session) {
     const job = session.attached || session.current || session.sshParent;
-    let rest = session.filter + String(data);
+    let rest = String(stream.filter || "") + String(data);
     let output = "";
     while (rest) {
       const start = rest.indexOf(PROMPT_MARKER);
@@ -364,26 +439,49 @@ class WindowsTerminal {
           if (PROMPT_MARKER.startsWith(rest.slice(-size))) { keep = size; break; }
         }
         output += rest.slice(0, rest.length - keep);
-        session.filter = keep ? rest.slice(-keep) : "";
+        stream.filter = keep ? rest.slice(-keep) : "";
         break;
       }
       output += rest.slice(0, start);
       const end = rest.indexOf("\x07", start);
       if (end < 0) {
-        session.filter = rest.slice(start);
+        stream.filter = rest.slice(start);
         break;
       }
       const marker = rest.slice(start, end + 1);
-      const match = /^\x1b\]633;D;(-?\d+);([^\x07]*)\x07$/.exec(marker);
-      if (match) this.interactivePrompt(sender, session, Number(match[1]), match[2]);
+      const attachedMatch = /^\x1b\]633;D;([a-f0-9]{32});(-?\d+);([^\x07]*)\x07$/.exec(marker);
+      const localMatch = /^\x1b\]633;D;(-?\d+);([^\x07]*)\x07$/.exec(marker);
+      if (attachedMatch) this.interactiveAttachedResult(sender, session, attachedMatch[1], Number(attachedMatch[2]), attachedMatch[3]);
+      else if (localMatch && stream === session) this.interactivePrompt(sender, session, Number(localMatch[1]), localMatch[2]);
       rest = rest.slice(end + 1);
-      session.filter = "";
+      stream.filter = "";
     }
     output = filterAttachedEcho(session, output);
-    if (!output) return;
-    session.output = (session.output + output).slice(-MAX_OUTPUT);
-    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "data", data: output, cwd: session.cwd });
-    if (job) this.append(job, stripAnsi(output));
+    if (output) this.emitSessionText(sender, session, job, output);
+  }
+
+  interactiveAttachedResult(sender, session, nonce, exitCode, rawCwd) {
+    const job = session.attached;
+    if (!job || job.status !== "running" || job.nonce !== nonce) return;
+    let decoded = "";
+    try {
+      decoded = Buffer.from(rawCwd, "base64").toString("utf8");
+      if (!decoded || decoded.includes("\0") || decoded.length > 4096) throw new Error("cwd");
+    } catch {
+      job.status = "error";
+      job.error = "SSH channel вернул некорректный cwd";
+    }
+    if (job.status === "running") {
+      job.status = exitCode === 0 ? "done" : "error";
+      session.remoteCwd = decoded;
+      job.remote_cwd = decoded;
+    }
+    job.exit_code = exitCode;
+    job.finished_at = Date.now() / 1000;
+    if (job.timer) clearTimeout(job.timer);
+    session.attached = null;
+    session.ready = true;
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "prompt", cwd: session.remoteCwd, status: job.status, exit_code: exitCode, channel: job.channel });
   }
 
   interactivePrompt(sender, session, exitCode, rawCwd) {
@@ -396,31 +494,23 @@ class WindowsTerminal {
     session.editing = false;
     const attached = session.attached;
     const windowsCwd = /^[A-Za-z]:\\|^\\\\/.test(decoded);
-    if (attached && attached.status === "running" && !windowsCwd) {
-      attached.status = exitCode === 0 ? "done" : "error";
+    if (attached && attached.status === "running" && windowsCwd) {
+      const gracefulExit = /^(?:exit|logout)$/i.test(attached.command.trim());
+      attached.status = gracefulExit && exitCode === 0 ? "done" : "error";
+      attached.error = gracefulExit ? "" : "Родительская SSH-сессия завершена до ответа команды";
       attached.exit_code = exitCode;
       attached.finished_at = Date.now() / 1000;
       if (attached.timer) clearTimeout(attached.timer);
       session.attached = null;
-    } else {
-      if (attached && attached.status === "running") {
-        const gracefulExit = /^(?:exit|logout)$/i.test(attached.command.trim());
-        attached.status = gracefulExit && exitCode === 0 ? "done" : "error";
-        attached.error = gracefulExit ? "" : "Родительская SSH-сессия завершена до ответа команды";
-        attached.exit_code = exitCode;
-        attached.finished_at = Date.now() / 1000;
-        if (attached.timer) clearTimeout(attached.timer);
-        session.attached = null;
-      }
-      const job = session.current;
-      if (job && job.status === "running" && !(session.sshParent === job && !windowsCwd)) {
-        job.status = exitCode === 0 ? "done" : "error";
-        job.exit_code = exitCode;
-        job.finished_at = Date.now() / 1000;
-        if (job.timer) clearTimeout(job.timer);
-        if (session.sshParent === job) session.sshParent = null;
-        session.current = null;
-      }
+    }
+    const job = session.current;
+    if (job && job.status === "running" && !(session.sshParent === job && !windowsCwd)) {
+      job.status = exitCode === 0 ? "done" : "error";
+      job.exit_code = exitCode;
+      job.finished_at = Date.now() / 1000;
+      if (job.timer) clearTimeout(job.timer);
+      if (session.sshParent === job) session.sshParent = null;
+      session.current = null;
     }
     const status = attached?.status || session.current?.status || "ready";
     if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "prompt", cwd: session.cwd, status, exit_code: exitCode });
@@ -439,7 +529,8 @@ class WindowsTerminal {
       else session.pty.write("\x03");
       return;
     }
-    if (session.attached || session.sshParent || (session.current && session.current.status === "running")) {
+    if (session.attached) throw new Error("Дождитесь завершения команды агента; обычный ввод заблокирован во избежание смешения протокола");
+    if (session.sshParent || (session.current && session.current.status === "running")) {
       session.awaiting = "";
       session.editing = false;
       if (data) session.pty.write(data);
@@ -476,17 +567,30 @@ class WindowsTerminal {
     session.pty.resize(session.cols, session.rows);
   }
 
+  sessionClear(sender) {
+    const state = this.config(sender);
+    const session = state.interactive;
+    if (session) session.output = "";
+    for (const job of state.jobs.values()) {
+      job.output = "";
+      job.truncated = false;
+    }
+    if (!sender.isDestroyed?.()) sender.send("terminal:session:event", { type: "clear" });
+  }
+
   sessionClose(sender) {
     const state = this.config(sender);
     const session = state.interactive;
     if (!session) return;
     session.closed = true;
     if (session.attached && session.attached.status === "running") {
-      session.attached.status = "cancelled";
-      session.attached.error = "Сессия закрыта";
-      session.attached.finished_at = Date.now() / 1000;
-      if (session.attached.timer) clearTimeout(session.attached.timer);
+      const attached = session.attached;
+      attached.status = "cancelled";
+      attached.error = "Сессия закрыта";
+      attached.finished_at = Date.now() / 1000;
       session.attached = null;
+      if (attached.channel === "dedicated") this.kill(attached);
+      else if (attached.timer) clearTimeout(attached.timer);
     }
     if (session.current && session.current.status === "running") {
       session.current.status = "cancelled";
@@ -501,9 +605,10 @@ class WindowsTerminal {
   }
 
   append(job, data) {
+    const safe = redactSecrets(data);
     const remaining = MAX_OUTPUT - job.output.length;
-    if (remaining > 0) job.output += String(data).slice(0, remaining);
-    if (String(data).length > remaining) job.truncated = true;
+    if (remaining > 0) job.output += safe.slice(0, remaining);
+    if (safe.length > remaining) job.truncated = true;
   }
 
   read(sender, id, offset = 0) {
@@ -528,8 +633,9 @@ class WindowsTerminal {
         attached.status = "cancelled";
         attached.error = "Родительская SSH-сессия остановлена";
         attached.finished_at = Date.now() / 1000;
-        if (attached.timer) clearTimeout(attached.timer);
         state.interactive.attached = null;
+        if (attached.channel === "dedicated") this.kill(attached);
+        else if (attached.timer) clearTimeout(attached.timer);
       }
       this.kill(job);
     }
@@ -538,12 +644,20 @@ class WindowsTerminal {
 
   kill(job) {
     if (job.interactive) {
-      if (job.interactive.attached === job) job.interactive.attached = null;
+      if (job.interactive.attached === job) {
+        job.interactive.attached = null;
+        try { job.interactive.pty.write("\x03stty echo\n"); } catch {}
+      } else {
+        try { job.interactive.pty.write("\x03"); } catch {}
+      }
       if (job.interactive.current === job) job.interactive.current = null;
-      if (job.interactive.sshParent === job) job.interactive.sshParent = null;
+      if (job.interactive.sshParent === job) {
+        job.interactive.sshParent = null;
+        job.interactive.dedicated = "unknown";
+      }
       job.interactive.awaiting = "";
-      try { job.interactive.pty.write("\x03"); } catch {}
     } else {
+      if (job.dedicatedSession?.attached === job) job.dedicatedSession.attached = null;
       if (job.pty?.pid) this.killTree(job.pty.pid);
       try { job.pty?.kill(); } catch {}
     }
@@ -552,7 +666,7 @@ class WindowsTerminal {
   }
 
   publicJob(job) {
-    const { pty, timer, interactive, ...out } = job;
+    const { pty, timer, interactive, dedicatedSession, nonce, ...out } = job;
     return { ...out, output: undefined };
   }
 }
@@ -571,6 +685,7 @@ function registerTerminal(ipcMain, documents, dialog, clipboard) {
   ipcMain.handle("terminal:session:cancel", (event) => manager.sessionCancel(checked(event)));
   ipcMain.handle("terminal:session:resize", (event, cols, rows) => manager.sessionResize(checked(event), cols, rows));
   ipcMain.handle("terminal:session:close", (event) => manager.sessionClose(checked(event)));
+  ipcMain.handle("terminal:session:clear", (event) => manager.sessionClear(checked(event)));
   if (clipboard) {
     ipcMain.handle("terminal:clipboard:read", (event) => {
       checked(event);

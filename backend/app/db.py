@@ -514,6 +514,11 @@ SCHEMA = [
         PRIMARY KEY (artifact_id,revision)
     );
     """,
+    # v39: канал выполнения и отдельный remote cwd локального терминала
+    """
+    ALTER TABLE device_terminal_jobs ADD COLUMN channel TEXT NOT NULL DEFAULT 'local';
+    ALTER TABLE device_terminal_jobs ADD COLUMN remote_cwd TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"

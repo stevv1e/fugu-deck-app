@@ -121,13 +121,15 @@ async def test_existing_conversations_migrate_as_legacy(tmp_path):
     await db.connect()
     await db._exec("ALTER TABLE conversations DROP COLUMN mode")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
     await db._exec("UPDATE schema_version SET v=34")
     await db.close()
 
     await db.connect()
     created = await db.create_conversation("sakana:x", "general", None)
     assert created["mode"] == "legacy"
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 38
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 39
     await db.close()
 
 

@@ -10,13 +10,15 @@ export type LocalTerminalRead = {
   status: TerminalStatus;
   output: string;
   next_offset: number;
+  channel?: "local" | "attached" | "dedicated";
+  remote_cwd?: string;
   error?: string;
   exit_code?: number | null;
   truncated?: boolean;
 };
 
 export type InteractiveTerminalEvent = {
-  type: "data" | "prompt" | "exit";
+  type: "data" | "prompt" | "exit" | "clear";
   data?: string;
   cwd?: string;
   status?: string;
@@ -37,6 +39,7 @@ type DesktopTerminal = {
   terminalSessionCancel(): Promise<void>;
   terminalSessionResize(cols: number, rows: number): Promise<void>;
   terminalSessionClose(): Promise<void>;
+  terminalSessionClear(): Promise<void>;
   terminalClipboardRead(): Promise<string>;
   terminalClipboardWrite(value: string): Promise<void>;
   onTerminalSession(callback: (event: InteractiveTerminalEvent) => void): () => void;
@@ -138,6 +141,10 @@ export async function resizeInteractiveTerminal(cols: number, rows: number): Pro
 
 export async function closeInteractiveTerminal(): Promise<void> {
   await desktop()?.terminalSessionClose?.();
+}
+
+export async function clearInteractiveTerminal(): Promise<void> {
+  await desktop()?.terminalSessionClear?.();
 }
 
 export async function readTerminalClipboard(): Promise<string> {

@@ -92,10 +92,11 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
             await currentApi.deviceTerminalResult(job.id, {
               device_id: job.device_id, done, status: local.status,
               output, error: local.error || "", exit_code: local.exit_code,
+              channel: local.channel, remote_cwd: local.remote_cwd,
             });
             lastSent = now;
           }
-          patchJob({ ...job, status: local.status, output, error: local.error || "", exit_code: local.exit_code, truncated: local.truncated });
+          patchJob({ ...job, status: local.status, output, error: local.error || "", exit_code: local.exit_code, truncated: local.truncated, channel: local.channel, remote_cwd: local.remote_cwd });
           if (done) return;
           await sleep(100);
         }

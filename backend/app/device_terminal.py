@@ -149,13 +149,14 @@ class DeviceTerminalBroker:
             "command": command, "cwd": str(args.get("cwd") or ""), "shell": shell,
             "risk": risk, "timeout_seconds": int(args.get("timeout_seconds") or 120),
             "status": "queued", "origin": origin, "attach_job_id": attach_job_id,
+            "channel": "attached" if attach_job_id else "local", "remote_cwd": "",
             "args": json.dumps(approval_args if approval_args is not None else args, ensure_ascii=False),
             "approval": approval, "created_at": now, "updated_at": now,
         }
         await self.db.conn.execute(
             """INSERT INTO device_terminal_jobs
-            (id,user_id,device_id,conversation_id,run_id,command,cwd,shell,risk,timeout_seconds,status,origin,attach_job_id,args,approval,created_at,updated_at)
-            VALUES (:id,:user_id,:device_id,:conversation_id,:run_id,:command,:cwd,:shell,:risk,:timeout_seconds,:status,:origin,:attach_job_id,:args,:approval,:created_at,:updated_at)""",
+            (id,user_id,device_id,conversation_id,run_id,command,cwd,shell,risk,timeout_seconds,status,origin,attach_job_id,channel,remote_cwd,args,approval,created_at,updated_at)
+            VALUES (:id,:user_id,:device_id,:conversation_id,:run_id,:command,:cwd,:shell,:risk,:timeout_seconds,:status,:origin,:attach_job_id,:channel,:remote_cwd,:args,:approval,:created_at,:updated_at)""",
             record,
         )
         await self.db.conn.commit()
@@ -176,13 +177,17 @@ class DeviceTerminalBroker:
             raise DeviceTerminalError("Неизвестный статус команды")
         now = time.time()
         error = str(body.get("error") or "")[:2000]
+        channel = str(body.get("channel") or row["channel"] or "local")
+        if channel not in ("local", "attached", "dedicated"):
+            raise DeviceTerminalError("Неизвестный канал терминала")
+        remote_cwd = str(body.get("remote_cwd") or row["remote_cwd"] or "")[:4096]
         exit_code = body.get("exit_code")
         if not isinstance(exit_code, int):
             exit_code = None
         await self.db.conn.execute(
-            """UPDATE device_terminal_jobs SET status=?,output=?,error=?,exit_code=?,truncated=?,updated_at=?,
+            """UPDATE device_terminal_jobs SET status=?,output=?,error=?,exit_code=?,truncated=?,updated_at=?,channel=?,remote_cwd=?,
             finished_at=CASE WHEN ?=1 THEN ? ELSE finished_at END WHERE id=?""",
-            (status, output, error, exit_code, int(truncated or bool(row["truncated"])), now, int(done), now, job_id),
+            (status, output, error, exit_code, int(truncated or bool(row["truncated"])), now, channel, remote_cwd, int(done), now, job_id),
         )
         await self.db.conn.commit()
         row = await self.db._one("SELECT * FROM device_terminal_jobs WHERE id=?", (job_id,))
@@ -250,7 +255,7 @@ class DeviceTerminalBroker:
     def _job(row: dict, command: bool = False) -> dict:
         out = {k: row.get(k) for k in (
             "id", "device_id", "conversation_id", "run_id", "cwd", "shell", "risk", "timeout_seconds", "status",
-            "origin", "attach_job_id", "output", "error", "exit_code", "truncated", "created_at", "updated_at", "started_at", "finished_at",
+            "origin", "attach_job_id", "channel", "remote_cwd", "output", "error", "exit_code", "truncated", "created_at", "updated_at", "started_at", "finished_at",
         )}
         if command:
             out["command"] = row.get("command")

@@ -156,7 +156,7 @@ export class DeckApi {
       device_id: capabilities.device_id, platform: capabilities.platform, shells: capabilities.shells,
       mode: capabilities.mode, root: capabilities.root, agent_signature: capabilities.agent_signature, wait_seconds: waitSeconds,
     }, { timeoutMs: (waitSeconds + 15) * 1000 });
-  deviceTerminalResult = (id: string, value: { device_id: string; done: boolean; status: string; output: string; error?: string; exit_code?: number | null }) =>
+  deviceTerminalResult = (id: string, value: { device_id: string; done: boolean; status: string; output: string; error?: string; exit_code?: number | null; channel?: "local" | "attached" | "dedicated"; remote_cwd?: string }) =>
     this.s.request<DeviceTerminalJob>("POST", `/api/device-terminal/jobs/${enc(id)}/result`, value, { timeoutMs: 90000 });
   deviceTerminalDevices = () => this.s.request<{ devices: TerminalCapabilities[] }>("GET", "/api/device-terminal/devices");
   deviceTerminalJobs = (deviceId = "") => this.s.request<{ jobs: DeviceTerminalJob[] }>("GET", `/api/device-terminal/jobs${deviceId ? `?device_id=${enc(deviceId)}` : ""}`);

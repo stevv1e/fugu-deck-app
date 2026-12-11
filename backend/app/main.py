@@ -867,6 +867,8 @@ class DeviceResultIn(BaseModel):
     output: str = Field("", max_length=600000)
     error: str = Field("", max_length=2000)
     exit_code: int | None = None
+    channel: str = Field("", max_length=16)
+    remote_cwd: str = Field("", max_length=4096)
 
 
 @app.post("/api/device-terminal/jobs/{jid}/result")

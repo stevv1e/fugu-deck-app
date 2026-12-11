@@ -61,6 +61,27 @@ async def test_device_channel_roundtrip_and_output(tmp_path):
         await db.close()
 
 
+async def test_terminal_channel_and_remote_cwd_are_validated_and_persisted(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        parent = await broker.create(user(), args(command="ssh root@example.test"), run_id="r-parent", origin="manual",
+                                     approval="", require_approval=False)
+        await poll(broker)
+        job = await broker.create(user(), args(command="hostname", attach_job_id=parent["id"]), run_id="r-child", origin="agent", approval="")
+        assert job["channel"] == "attached"
+        await poll(broker)
+        with pytest.raises(DeviceTerminalError, match="канал"):
+            await broker.result(user(), "d-windows", job["id"], {"channel": "invalid"})
+        got = await broker.result(user(), "d-windows", job["id"], {
+            "done": True, "status": "done", "channel": "dedicated", "remote_cwd": "/home/user/project", "exit_code": 0,
+        })
+        assert got["channel"] == "dedicated" and got["remote_cwd"] == "/home/user/project"
+        assert (await db._one("SELECT v FROM schema_version"))["v"] == 39
+    finally:
+        await db.close()
+
+
 async def test_nonread_requires_approval_and_cancel_reaches_device(tmp_path):
     db, broker = await make_broker(tmp_path)
     try:
@@ -327,14 +348,18 @@ async def test_terminal_migration_is_limited_to_exact_legacy_agent(tmp_path):
     await db.connect()
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 
     await db.connect()
     assert "terminal" in (await db.get_agent("fugu"))["tools"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 38
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 39
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook"]',))
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld("fuguDesktop", {
   terminalSessionCancel: () => ipcRenderer.invoke("terminal:session:cancel"),
   terminalSessionResize: (cols, rows) => ipcRenderer.invoke("terminal:session:resize", cols, rows),
   terminalSessionClose: () => ipcRenderer.invoke("terminal:session:close"),
+  terminalSessionClear: () => ipcRenderer.invoke("terminal:session:clear"),
   terminalClipboardRead: () => ipcRenderer.invoke("terminal:clipboard:read"),
   terminalClipboardWrite: (value) => ipcRenderer.invoke("terminal:clipboard:write", value),
   onTerminalSession: (callback) => {

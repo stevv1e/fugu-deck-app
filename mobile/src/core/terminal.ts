@@ -37,6 +37,8 @@ export type DeviceTerminalJob = {
   status: TerminalStatus;
   origin: "agent" | "manual";
   attach_job_id?: string;
+  channel?: "local" | "attached" | "dedicated";
+  remote_cwd?: string;
   args?: Record<string, unknown>;
   approval?: string;
   output?: string;

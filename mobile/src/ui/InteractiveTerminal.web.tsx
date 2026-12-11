@@ -10,6 +10,7 @@ import { terminalCommandRisk, terminalCommandTimeout, type TerminalRisk } from "
 import type { RunEvent } from "@/core/types";
 import {
   cancelInteractiveTerminal,
+  clearInteractiveTerminal,
   onInteractiveTerminal,
   readTerminalClipboard,
   resizeInteractiveTerminal,
@@ -85,6 +86,12 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     const unsubscribe = onInteractiveTerminal((event) => {
       if (disposed) return;
       if (event.type === "data" && event.data) writeTerminalOutput(term, event.data);
+      if (event.type === "clear") {
+        term.reset();
+        buffer = "";
+        cursor = 0;
+        setRisk("read");
+      }
       if (event.cwd) {
         cwd.current = event.cwd;
         onCwdChange(event.cwd);
@@ -300,7 +307,10 @@ export function InteractiveTerminal({ api, cid, shell, onShellChange, onCwdChang
     </Card> : null}
     <Row style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
       <Row gap={5}>{caps.shells.map((item) => <Btn key={item} small kind={item === shell ? "primary" : "ghost"} title={item} onPress={() => { if (item !== "sh") onShellChange(item); }} />)}</Row>
-      <Chip text={risk === "read" ? terminal.online ? "готов" : "offline" : terminal.policy.manualSignature ? `${risk === "dangerous" ? "опасно" : "изменение"} · подпись` : "ручной запуск"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
+      <Row gap={5}>
+        <Btn small kind="ghost" title="Очистить" onPress={() => void clearInteractiveTerminal().catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)))} />
+        <Chip text={risk === "read" ? terminal.online ? "готов" : "offline" : terminal.policy.manualSignature ? `${risk === "dangerous" ? "опасно" : "изменение"} · подпись` : "ручной запуск"} color={risk === "read" ? p.ok : risk === "write" ? p.warn : p.accent2} />
+      </Row>
     </Row>
   </View>;
 }

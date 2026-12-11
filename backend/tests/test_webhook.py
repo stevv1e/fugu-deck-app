@@ -83,13 +83,15 @@ async def test_default_agent_webhook_migration_preserves_other_access(tmp_path):
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
     await db._exec("ALTER TABLE conversations DROP COLUMN mode")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
+    await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
     await db._exec("UPDATE schema_version SET v=33")
     await db.close()
 
     await db.connect()
     agent = await db.get_agent("fugu")
     assert agent["tools"] == ["git", "ssh", "memory", "files", "skills", "mcp", "web", "webhook", "terminal"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 38
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 39
 
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
     await db.close()

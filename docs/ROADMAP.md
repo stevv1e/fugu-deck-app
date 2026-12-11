@@ -26,6 +26,14 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение и Space 0.30.0 / SQLite v39 — Terminal Protocol 1.1
+
+- Dedicated BatchMode SSH при рабочем ключе, guarded attached subshell в остальных случаях; один запуск команды без ControlMaster.
+- Nonce 128 bit, отдельные parser buffers, persistent `sshParent`, local/remote cwd и строгая очередь ввода.
+- Неинтерактивный runner, `trap EXIT`, восстановление `stty`, stop только нужного процесса и очистка output.
+- Redaction секретов, кнопка очистки журнала, `channel`/`remote_cwd` в API и SQLite v39. Clipboard сохранён.
+- Windows 44 active tests + 40 fuzz, реальные POSIX protocol sequences и Windows ConPTY/OpenSSH smoke в CI.
+
 ### Приложение 0.29.4 — persistent SSH parent hotfix
 
 - `sshParent` не завершается remote OSC-marker; только настоящий локальный выход из SSH освобождает PTY.

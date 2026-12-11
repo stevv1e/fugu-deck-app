@@ -26,6 +26,12 @@ function request(root, extra = {}) {
   return { id: "job-123456", device_id: "d-windows", command: "Get-Location", cwd: root, shell: "powershell", risk: "read", timeout_seconds: 10, ...extra };
 }
 
+function attachedNonce(spawned) {
+  const match = spawned[0].pty.writes.at(-1).match(/633;D;([a-f0-9]{32});/);
+  assert.ok(match, "attached command must contain a random nonce");
+  return match[1];
+}
+
 test("risk is conservative and danger cannot hide behind a read command", () => {
   assert.equal(commandRisk("Get-Content README.md"), "read");
   assert.equal(commandRisk("git status"), "read");
@@ -263,13 +269,14 @@ test("agent attaches to a manual SSH session and finishes commands without closi
   manager.start(sender, request(root, {
     id: "job-agent-attach", command: "hostname", origin: "agent", attach_job_id: parent.id,
   }));
-  assert.match(spawned[0].pty.writes.at(-1), /^stty -echo\nhostname\n__fugu_rc=/);
-  assert.match(spawned[0].pty.writes.at(-1), /printf/);
-  assert.match(spawned[0].pty.writes.at(-1), /; stty echo\r$/);
+  assert.match(spawned[0].pty.writes.at(-1), /^stty -echo\n\(\nexport GIT_PAGER=cat PAGER=cat GIT_TERMINAL_PROMPT=0/);
+  assert.match(spawned[0].pty.writes.at(-1), /trap '__fugu_rc=/);
+  assert.match(spawned[0].pty.writes.at(-1), /\)\nstty echo\r$/);
+  const nonce = attachedNonce(spawned);
   const echo = "stty -\n-\x1b[31mecho\r\n";
   for (let offset = 0; offset < echo.length; offset += 7) spawned[0].pty.data(echo.slice(offset, offset + 7));
   const remoteCwd = Buffer.from("/root", "utf8").toString("base64");
-  spawned[0].pty.data(`\x1b[32msrv-example\x1b[0m\r\n\x1b]633;D;0;${remoteCwd}\x07`);
+  spawned[0].pty.data(`\x1b[32msrv-example\x1b[0m\r\n\x1b]633;D;${nonce};0;${remoteCwd}\x07`);
   assert.equal(manager.read(sender, "job-agent-attach").status, "done");
   assert.match(manager.read(sender, "job-agent-attach").output, /srv-example/);
   assert.doesNotMatch(manager.read(sender, "job-agent-attach").output, /__fugu|633;D|stty/);
@@ -307,7 +314,10 @@ test("remote prompt cannot close SSH parent or leak local commands into it", () 
   assert.equal(spawned[0].pty.writes.length, beforeRejected);
   assert.equal(manager.jobs(sender).some((job) => job.id === "job-no-attach"), false);
   manager.start(sender, request(root, { id: "job-attached-ok", command: "hostname", origin: "agent", attach_job_id: parent.id }));
-  spawned[0].pty.data(`\x1b]633;D;0;${remoteCwd}\x07`);
+  const nonce = attachedNonce(spawned);
+  spawned[0].pty.data(`\x1b]633;D;${"0".repeat(32)};0;${remoteCwd}\x07`);
+  assert.equal(manager.read(sender, "job-attached-ok").status, "running");
+  spawned[0].pty.data(`\x1b]633;D;${nonce};0;${remoteCwd}\x07`);
   assert.equal(manager.read(sender, "job-attached-ok").status, "done");
   assert.equal(manager.read(sender, parent.id).status, "running");
   const beforeSecondReject = spawned[0].pty.writes.length;
