@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { execFile } = require("node:child_process");
 
 const { WindowsTerminal } = require("./terminal");
 const { newNonce, attachedSequence, dedicatedSshArgs, redactSecrets, plainTerminalText } = require("./terminalProtocol");
@@ -145,29 +146,12 @@ test("stream parser survives 40 fragmented attached jobs and forged markers", ()
 });
 
 test("real ConPTY and Microsoft OpenSSH execute smoke commands on Windows", { skip: process.platform !== "win32" }, async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fugu-real-pty-"));
-  const sender = { id: 1, once() {}, send() {} };
-  const manager = new WindowsTerminal(() => root, { enableDedicated: false });
-  manager.configure(sender, { root, mode: "extended", allowlist: [], deviceId: "d-windows", agentSignature: false });
-  let first, second;
-  const wait = async (job) => {
-    const deadline = Date.now() + 60000;
-    while (manager.read(sender, job.id).status === "running" && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-  };
-  try {
-    console.log("real ConPTY: starting Get-Location");
-    first = manager.start(sender, request(root, { id: "job-real-cwd", command: "Get-Location", timeout_seconds: 60 }));
-    await wait(first);
-    assert.equal(manager.read(sender, first.id).status, "done");
-    console.log("real ConPTY: starting ssh -V");
-    second = manager.start(sender, request(root, { id: "job-real-ssh", command: "ssh -V", approval: "signed", timeout_seconds: 60 }));
-    await wait(second);
-    const output = manager.read(sender, second.id).output;
-    assert.equal(manager.read(sender, second.id).status, "done");
-    assert.match(output, /OpenSSH/i);
-  } finally {
-    if (first) manager.stop(sender, first.id);
-    if (second) manager.stop(sender, second.id);
-    manager.sessionClose(sender);
-  }
+  await new Promise((resolve, reject) => {
+    execFile(process.execPath, [path.join(__dirname, "realPtySmoke.cjs")], { timeout: 75000, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      if (stdout) console.log(stdout);
+      if (stderr) console.error(stderr);
+      if (error) reject(error);
+      else resolve();
+    });
+  });
 });
