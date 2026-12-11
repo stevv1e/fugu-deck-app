@@ -380,16 +380,22 @@ def test_pdf_worker_text_and_scanned_pages(tmp_path: Path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_pdf_job_creates_markdown_and_json_attachments(tmp_path: Path):
+async def test_pdf_job_creates_markdown_json_and_page_image_attachments(tmp_path: Path):
+    import io
     import pymupdf
+    from PIL import Image
 
     settings = Settings(data_dir=tmp_path)
     db = Database(str(settings.db_path))
     await db.connect()
     await db._exec("INSERT INTO conversations (id,model,created_at,updated_at) VALUES ('c','openai:test',1,1)")
     source = tmp_path / "source.pdf"
+    image = io.BytesIO()
+    Image.new("RGB", (64, 64), (220, 40, 40)).save(image, "PNG")
     doc = pymupdf.open()
-    doc.new_page().insert_text((72, 72), "PDF evidence")
+    page = doc.new_page()
+    page.insert_text((72, 72), "PDF evidence")
+    page.insert_image(pymupdf.Rect(72, 100, 200, 228), stream=image.getvalue())
     doc.save(source)
     doc.close()
     att = await db.add_attachment("c", "report.pdf", "application/pdf", source.stat().st_size, str(source))
@@ -399,9 +405,43 @@ async def test_pdf_job_creates_markdown_and_json_attachments(tmp_path: Path):
     done = await worker.wait(job["id"])
     assert done["status"] == "done" and done["result"]["pages"] == 1
     assert "PDF evidence" in done["result"]["text"]
-    assert len(done["result"]["attachments"]) == 2
+    assert len(done["result"]["attachments"]) == 3
+    assert done["result"]["vision_pages_total"] == 1 and not done["result"]["vision_pages_truncated"]
     markdown = next(x for x in done["result"]["attachments"] if x["filename"].endswith(".md"))
     stored = await db.get_attachment(markdown["id"])
     assert "PDF evidence" in Path(stored["path"]).read_text()
+    page_image = done["result"]["page_images"][0]
+    assert page_image["page"] == 1 and page_image["mime"] == "image/jpeg"
+    stored_image = await db.get_attachment(page_image["id"])
+    assert Path(stored_image["path"]).read_bytes().startswith(b"\xff\xd8")
     await worker.stop()
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_process_pdf_queues_page_images_for_model(tmp_path: Path):
+    from app.tools.media_tools import process_pdf
+
+    settings = Settings(data_dir=tmp_path)
+    db = Database(str(settings.db_path))
+    await db.connect()
+    await db._exec("INSERT INTO conversations (id,model,created_at,updated_at) VALUES ('c','openai:test',1,1)")
+    att = await db.add_attachment("c", "report.pdf", "application/pdf", 3, str(tmp_path / "report.pdf"))
+    page_image = {"id": "page-image", "filename": "report-page-1.jpg", "mime": "image/jpeg", "size": 100, "page": 1}
+
+    class Worker:
+        async def submit_pdf(self, cid, attachment_id, user_id, start, end):
+            assert (cid, attachment_id, user_id, start, end) == ("c", att["id"], "u", 1, 0)
+            return {"id": "pdf-job"}
+
+        async def wait(self, jid, progress):
+            assert jid == "pdf-job"
+            return {"result": {"page_images": [page_image], "attachments": []}}
+
+    run = type("Run", (), {"state": {}})()
+    ctx = type("Ctx", (), {"db": db, "conversation_id": "c", "user": {"id": "u"}, "run": run,
+                           "orchestrator": type("Orchestrator", (), {"media": Worker()})()})()
+    got = await process_pdf(ctx, {"attachment_id": att["id"]})
+    assert run.state["pdf_page_images"] == [page_image]
+    assert "показаны модели" in got["note"]
     await db.close()

@@ -457,6 +457,34 @@ class MediaWorker:
         await self.db.update_media_job(job["id"], progress=0.85)
         return await self._pdf_artifacts(job, att, data)
 
+    async def _pdf_page_attachments(self, job: dict, source: Path, data: dict, directory: Path, base: str) -> tuple[list[dict], int, list[int]]:
+        import pymupdf
+
+        candidates = [int(p["page"]) for p in data.get("pages", [])
+                      if int(p.get("images") or 0) > 0 or p.get("method") == "ocr"]
+        selected = candidates[:12]
+        attachments, errors = [], []
+        if not selected:
+            return attachments, len(candidates), errors
+        doc = pymupdf.open(source)
+        try:
+            for number in selected:
+                try:
+                    page = doc[number - 1]
+                    zoom = min(2.0, 1800 / max(1.0, page.rect.width, page.rect.height))
+                    pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+                    raw = pix.tobytes("jpeg", jpg_quality=88)
+                    name = f"{base}-page-{number}.jpg"
+                    dest = directory / f"{uuid.uuid4().hex[:16]}_{name}"
+                    dest.write_bytes(raw)
+                    made = await self.db.add_attachment(job["conversation_id"], name, "image/jpeg", len(raw), str(dest), origin="agent")
+                    attachments.append({**{k: made[k] for k in ("id", "filename", "mime", "size")}, "page": number})
+                except Exception:
+                    errors.append(number)
+        finally:
+            doc.close()
+        return attachments, len(candidates), errors
+
     async def _pdf_artifacts(self, job: dict, att: dict, data: dict) -> dict:
         base = re.sub(r"[^\w.-]+", "_", Path(att["filename"]).stem).strip("._") or "document"
         directory = self.settings.data_dir / "attachments" / job["conversation_id"]
@@ -473,10 +501,14 @@ class MediaWorker:
             dest.write_bytes(raw)
             made = await self.db.add_attachment(job["conversation_id"], name, mime, len(raw), str(dest), origin="agent")
             attachments.append({k: made[k] for k in ("id", "filename", "mime", "size")})
-        return {"attachments": attachments, "pages": data.get("selected_pages", data.get("source_pages", 0)),
+        page_images, vision_total, vision_errors = await self._pdf_page_attachments(
+            job, Path(att["path"]), data, directory, base)
+        return {"attachments": [*attachments, *page_images], "page_images": page_images,
+                "pages": data.get("selected_pages", data.get("source_pages", 0)),
                 "source_pages": data.get("source_pages", 0), "page_start": data.get("page_start", 1),
                 "page_end": data.get("page_end", data.get("source_pages", 0)), "ocr_pages": data.get("ocr_pages", 0),
-                "text": text[:60000], "truncated": len(text) > 60000}
+                "vision_pages_total": vision_total, "vision_pages_truncated": vision_total > len(page_images),
+                "vision_errors": vision_errors, "text": text[:60000], "truncated": len(text) > 60000}
 
     async def _transcribe_chunk(self, job: dict, path: Path, seconds: float) -> list[dict]:
         try:

@@ -175,6 +175,30 @@ async def test_talk_agent_tools_and_prompt(client):
     assert msgs[0]["content"] == TALK_PROMPT
 
 
+async def test_pdf_page_images_are_shown_to_model_once(client, tmp_path):
+    from PIL import Image
+    from app.agent import Run
+
+    login(client)
+    cid = client.post("/api/projects/talk/conversations", json={}).json()["id"]
+    source = tmp_path / "page.jpg"
+    Image.new("RGB", (32, 32), (30, 60, 90)).save(source, "JPEG")
+    att = await main.db().add_attachment(cid, "report-page-1.jpg", "image/jpeg", source.stat().st_size, str(source), origin="agent")
+    run = Run(id="pdf-vision", conversation_id=cid, model="sakana:x", project_id="talk",
+              state={"pdf_page_images": [{"id": att["id"], "page": 1}]})
+    ag = main.agent()
+    messages = await ag._build_messages(cid, await ag.context(cid, run=run))
+    content = messages[-1]["content"]
+    assert messages[-1]["role"] == "user"
+    assert any(part.get("type") == "image_url" and part["image_url"]["url"].startswith("data:image/jpeg;base64,")
+               for part in content)
+    assert any(part.get("type") == "text" and "Страница 1" in part["text"] for part in content)
+    assert "pdf_page_images" not in run.state
+    repeated = await ag._build_messages(cid, await ag.context(cid, run=run))
+    assert not any(isinstance(m["content"], list) and any(p.get("type") == "image_url" for p in m["content"])
+                   for m in repeated)
+
+
 async def test_history_compaction(client, monkeypatch):
     from app.agent import COMPACT_PREFIX, Run
 

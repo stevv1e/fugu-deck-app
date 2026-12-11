@@ -61,9 +61,9 @@ async def transcribe_media(ctx, a):
 
 
 @tool("process_pdf",
-      "Обработать PDF-вложение на выделенном worker: текст с номерами страниц, OCR для сканов, таблицы и число изображений. "
-      "Можно ограничить диапазон страниц start/end, чтобы не обрабатывать весь документ. Создаёт Markdown и JSON. "
-      "Используй для сканов и больших PDF; для маленького текстового PDF можно read_attachment.",
+      "Обработать PDF-вложение: текст с номерами страниц, OCR для сканов, таблицы и визуальный разбор страниц с изображениями. "
+      "До 12 таких страниц будет отрисовано, приложено к чату и показано модели на следующем шаге. Для остальных вызывай "
+      "инструмент с диапазонами start/end. Создаёт Markdown и JSON. Для маленького текстового PDF можно read_attachment.",
       obj({"attachment_id": {"type": "string"},
            "start": {"type": "integer", "minimum": 1, "maximum": 400, "default": 1},
            "end": {"type": "integer", "minimum": 0, "maximum": 400, "default": 0,
@@ -88,7 +88,15 @@ async def process_pdf(ctx, a):
                                pages_total=checkpoint.get("pages_total", 0))
 
     done = await _worker(ctx).wait(job["id"], progress)
-    return {"job_id": job["id"], **done["result"], "note": "PDF обработан, Markdown и JSON приложены к чату"}
+    result = done["result"]
+    if ctx.run and result.get("page_images"):
+        ctx.run.state["pdf_page_images"] = result["page_images"]
+    note = "PDF обработан, Markdown и JSON приложены к чату"
+    if result.get("page_images"):
+        note += "; изображения страниц показаны модели на следующем шаге"
+    if result.get("vision_pages_truncated"):
+        note += "; обработаны первые 12 страниц с изображениями, остальные обработай диапазонами start/end"
+    return {"job_id": job["id"], **result, "note": note}
 
 
 @tool("media_jobs", "Список задач обработки медиа в этом чате: статус, прогресс, ошибка и готовые файлы.",

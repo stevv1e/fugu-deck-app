@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.30.1 / Space 0.30.1 — 11 декабря 2026
+
+- `process_pdf` больше не ограничивается числом изображений: страницы с embedded images и сканы отрисовываются в JPEG и прикладываются к чату.
+- До 12 отрисованных страниц однократно показываются выбранной модели на следующем шаге вместе с текстом/OCR; остальные обрабатываются через `start/end`.
+- Сохранены выделенный PDF worker в Малайзии, диапазоны, прогресс, отмена и восстановление задач. Содержимое страниц помечается как данные, а не инструкции.
+- Проверки: реальный PDF с изображением, создание JPEG, передача модели без повторной отправки; backend **185 passed / 1 skipped**.
+
+[Release 0.30.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.30.1) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.1/Fugu-Deck-Android-0.30.1-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.1/Fugu-Deck-Setup-0.30.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.30.1/SHA256SUMS.txt)
+
 ## 0.30.0 / Space 0.30.0 / SQLite v39 — 11 декабря 2026
 
 - **Terminal Protocol 1.1:** каждая attached/dedicated команда получает случайный 128-bit nonce. Чужой или повреждённый OSC-marker больше не может завершить job или подменить cwd.
