@@ -26,6 +26,12 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Space / SQLite v40 — восстановление Drive/media у старого Fugu
+
+- Точный legacy-набор `fugu`, пропущенный ранними миграциями, получает `media` и `drive`; пользовательские и изменённые списки прав не перезаписываются.
+- Universal `capability_catalog` снова показывает `drive_search`, поэтому агент использует OAuth/keyguard вместо `web_fetch` по `drive.google.com`.
+- Production root cause подтвержден по сохранённым правам и tool calls; миграция и каталог покрыты тестами. Backend: 186 passed / 1 skipped.
+
 ### Приложение и Space 0.30.1 — визуальный разбор PDF
 
 - `process_pdf` отрисовывает до 12 страниц с изображениями или OCR и прикладывает JPEG к чату.

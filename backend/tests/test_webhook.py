@@ -90,13 +90,42 @@ async def test_default_agent_webhook_migration_preserves_other_access(tmp_path):
 
     await db.connect()
     agent = await db.get_agent("fugu")
-    assert agent["tools"] == ["git", "ssh", "memory", "files", "skills", "mcp", "web", "webhook", "terminal"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 39
+    assert agent["tools"] == ["git", "ssh", "memory", "files", "skills", "mcp", "web", "webhook", "terminal", "media", "drive"]
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
 
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
     await db.close()
     await db.connect()
     assert "webhook" not in (await db.get_agent("fugu"))["tools"], "владелец может отозвать доступ после миграции"
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_default_agent_media_drive_migration_is_narrow(tmp_path):
+    from app.agent import Agent, Run
+    from app.db import Database
+
+    legacy = '["git","ssh","memory","files","skills","mcp","web","webhook","terminal"]'
+    db = Database(str(tmp_path / "media-drive.sqlite"))
+    await db.connect()
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
+    await db._exec("UPDATE schema_version SET v=39")
+    await db.close()
+    await db.connect()
+    agent = await db.get_agent("fugu")
+    assert agent["tools"][-2:] == ["media", "drive"]
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
+    orchestrator = Agent.__new__(Agent)
+    orchestrator.settings = Settings()
+    run = Run(id="drive-catalog", conversation_id="c", model="google:gemini", project_id="general",
+              agent=agent, git_status={}, state={"universal": True})
+    groups = {g["id"]: g["tools"] for g in orchestrator.capability_catalog(run)["groups"]}
+    assert "drive_search" in groups["drive"] and "process_pdf" in groups["files"]
+    await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook","terminal"]',))
+    await db._exec("UPDATE schema_version SET v=39")
+    await db.close()
+    await db.connect()
+    assert (await db.get_agent("fugu"))["tools"] == ["git", "webhook", "terminal"]
     await db.close()
 
 

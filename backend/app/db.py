@@ -519,6 +519,12 @@ SCHEMA = [
     ALTER TABLE device_terminal_jobs ADD COLUMN channel TEXT NOT NULL DEFAULT 'local';
     ALTER TABLE device_terminal_jobs ADD COLUMN remote_cwd TEXT NOT NULL DEFAULT '';
     """,
+    # v40: восстанавливаем Drive/media только у точного legacy-набора, пропущенного ранними миграциями
+    """
+    UPDATE agents SET tools=json_insert(json_insert(tools, '$[#]', 'media'), '$[#]', 'drive')
+        WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","webhook","terminal"]'
+        AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value IN ('media','drive'));
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
