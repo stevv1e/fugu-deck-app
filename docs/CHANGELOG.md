@@ -2,6 +2,14 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.29.2 — 11 декабря 2026
+
+- Исправлено отображение служебной attached SSH-обёртки при мягких переносах ConPTY: newline и повтор пограничного символа (`base\ne64`, `fin\nnd`) больше не обходят фильтр.
+- Фильтр также пропускает ANSI escape sequences внутри echo и сохраняет ANSI в обычном цветном выводе команды.
+- Regression повторяет production-форму echo, разбивает её на пакеты по 7 байт и проверяет snapshot/job output. Windows **35 passed**; Space не меняется.
+
+[Release 0.29.2](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.29.2) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.2/Fugu-Deck-Android-0.29.2-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.2/Fugu-Deck-Setup-0.29.2.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.29.2/SHA256SUMS.txt)
+
 ## 0.29.1 — 11 декабря 2026
 
 - В Windows скрыто echo служебной обёртки `__fugu_rc`, `__fugu_cwd` и OSC status marker при выполнении агентом команды внутри ручной SSH-сессии.

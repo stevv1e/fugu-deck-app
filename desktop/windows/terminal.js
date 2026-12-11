@@ -64,34 +64,68 @@ const ATTACHED_STATUS_COMMAND = String.raw`__fugu_rc=$?; __fugu_cwd=$(pwd | base
 function filterAttachedEcho(session, value) {
   const state = session.attachedEcho;
   if (!state) return value;
-  let rest = state.buffer + value;
-  state.buffer = "";
+  const rest = value;
   let output = "";
-  while (rest) {
+  for (let index = 0; index < rest.length; index += 1) {
+    const char = rest[index];
     if (state.done) {
-      if (rest === "\r") {
-        state.buffer = rest;
-        return output;
-      }
-      rest = rest.replace(/^(?:\r\n|\r|\n)/, "");
+      if (char === "\r" || char === "\n") continue;
       session.attachedEcho = null;
-      output += rest;
+      output += rest.slice(index);
       break;
     }
-    const start = rest.indexOf(state.command);
-    if (start >= 0) {
-      output += rest.slice(0, start);
-      rest = rest.slice(start + state.command.length);
-      state.done = true;
-      continue;
+    if (state.index) {
+      if (state.ansi) {
+        state.buffer += char;
+        if (state.ansi === "start") {
+          if (char === "[") state.ansi = "csi";
+          else if (char === "]" || char === "P" || char === "X" || char === "^" || char === "_") state.ansi = "osc";
+          else state.ansi = "";
+        } else if (state.ansi === "csi" && /[@-~]/.test(char)) {
+          state.ansi = "";
+        } else if (state.ansi === "osc") {
+          if (char === "\x07" || (state.ansiEscape && char === "\\")) state.ansi = "";
+          state.ansiEscape = char === "\x1b";
+        }
+        continue;
+      }
+      if (char === "\x1b") {
+        state.buffer += char;
+        state.ansi = "start";
+        state.ansiEscape = false;
+        continue;
+      }
+      if (char === "\r" || char === "\n") {
+        state.buffer += char;
+        state.wrapped = true;
+        continue;
+      }
+      if (state.wrapped && char === state.command[state.index - 1] && char !== state.command[state.index]) {
+        state.buffer += char;
+        state.wrapped = false;
+        continue;
+      }
+      state.wrapped = false;
+      if (char === state.command[state.index]) {
+        state.buffer += char;
+        state.index += 1;
+        if (state.index === state.command.length) {
+          state.done = true;
+          state.buffer = "";
+        }
+        continue;
+      }
+      output += state.buffer;
+      state.buffer = "";
+      state.index = 0;
+      state.ansi = "";
     }
-    let keep = 0;
-    for (let size = Math.min(state.command.length - 1, rest.length); size > 0; size -= 1) {
-      if (state.command.startsWith(rest.slice(-size))) { keep = size; break; }
+    if (char === state.command[0]) {
+      state.buffer = char;
+      state.index = 1;
+    } else {
+      output += char;
     }
-    output += rest.slice(0, rest.length - keep);
-    state.buffer = keep ? rest.slice(-keep) : "";
-    break;
   }
   return output;
 }
@@ -293,7 +327,7 @@ class WindowsTerminal {
       throw new Error("Прикрепиться можно только к активной ручной SSH-сессии");
     }
     session.attached = job;
-    session.attachedEcho = { command: ATTACHED_STATUS_COMMAND, buffer: "", done: false };
+    session.attachedEcho = { command: ATTACHED_STATUS_COMMAND, buffer: "", index: 0, done: false };
     job.interactive = session;
     job.pty = session.pty;
     session.pty.write(`${job.command}\n${ATTACHED_STATUS_COMMAND}\r`);

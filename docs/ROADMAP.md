@@ -26,6 +26,11 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение 0.29.2 — ConPTY soft-wrap regression
+
+- Stateful attached echo filter распознаёт newline, повтор пограничного символа ConPTY и ANSI внутри служебной обёртки.
+- Обычный цветной вывод, exit code, remote cwd и parent SSH сохраняются. Production-форма `base\ne64` покрыта regression; Windows 35 tests.
+
 ### Приложение 0.29.1 — чистый attached SSH-терминал
 
 - Echo служебных `__fugu_rc`/`__fugu_cwd` и OSC status marker больше не отображается и не попадает в журнал attached job.
