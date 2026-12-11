@@ -149,13 +149,25 @@ test("real ConPTY and Microsoft OpenSSH execute smoke commands on Windows", { sk
   const sender = { id: 1, once() {}, send() {} };
   const manager = new WindowsTerminal(() => root, { enableDedicated: false });
   manager.configure(sender, { root, mode: "extended", allowlist: [], deviceId: "d-windows", agentSignature: false });
-  const first = manager.start(sender, request(root, { id: "job-real-cwd", command: "Get-Location", timeout_seconds: 60 }));
-  const deadline = Date.now() + 60000;
-  while (manager.read(sender, first.id).status === "running" && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-  assert.equal(manager.read(sender, first.id).status, "done");
-  const second = manager.start(sender, request(root, { id: "job-real-ssh", command: "ssh -V", approval: "signed", timeout_seconds: 60 }));
-  while (manager.read(sender, second.id).status === "running" && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-  const output = manager.read(sender, second.id).output;
-  assert.equal(manager.read(sender, second.id).status, "done");
-  assert.match(output, /OpenSSH/i);
+  let first, second;
+  const wait = async (job) => {
+    const deadline = Date.now() + 60000;
+    while (manager.read(sender, job.id).status === "running" && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+  };
+  try {
+    console.log("real ConPTY: starting Get-Location");
+    first = manager.start(sender, request(root, { id: "job-real-cwd", command: "Get-Location", timeout_seconds: 60 }));
+    await wait(first);
+    assert.equal(manager.read(sender, first.id).status, "done");
+    console.log("real ConPTY: starting ssh -V");
+    second = manager.start(sender, request(root, { id: "job-real-ssh", command: "ssh -V", approval: "signed", timeout_seconds: 60 }));
+    await wait(second);
+    const output = manager.read(sender, second.id).output;
+    assert.equal(manager.read(sender, second.id).status, "done");
+    assert.match(output, /OpenSSH/i);
+  } finally {
+    if (first) manager.stop(sender, first.id);
+    if (second) manager.stop(sender, second.id);
+    manager.sessionClose(sender);
+  }
 });
