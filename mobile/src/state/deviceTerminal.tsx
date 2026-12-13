@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import type { DeckApi } from "@/core/api";
 import type { DeviceTerminalJob, TerminalCapabilities, TerminalPolicy } from "@/core/terminal";
 import { terminalActive, unrestrictedTerminalPolicy } from "@/core/terminal";
-import { chooseLocalTerminalRoot, closeInteractiveTerminal, configureLocalTerminal, localTerminalSupported, readLocalTerminal, startLocalTerminal, stopLocalTerminal } from "@/platform/terminal";
+import { chooseLocalTerminalRoot, closeInteractiveTerminal, configureLocalTerminal, localTerminalSupported, readLocalTerminal, startLocalTerminal, stopLocalTerminal, writeLocalTerminal } from "@/platform/terminal";
 import { prefs } from "@/platform/storage";
 
 import { useServers } from "./servers";
@@ -153,6 +153,11 @@ function DeviceTerminalSession({ sid, children }: { sid: string; children: React
             setError("");
             for (const id of response.stop_jobs) await stopLocalTerminal(id).catch(() => {});
             if (response.job && !running.has(response.job.id)) void execute(currentApi, response.job);
+            for (const input of response.inputs || []) {
+              await writeLocalTerminal(input.job_id, input.input, input.press_enter).catch((cause) => {
+                if (alive) setError(`Не удалось передать ввод в ${input.job_id}: ${textError(cause)}`);
+              });
+            }
           } catch (cause) {
             if (!alive) break;
             setOnline(false);

@@ -525,6 +525,22 @@ SCHEMA = [
         WHERE id='fugu' AND tools='["git","ssh","memory","files","skills","mcp","web","webhook","terminal"]'
         AND NOT EXISTS (SELECT 1 FROM json_each(agents.tools) WHERE value IN ('media','drive'));
     """,
+    # v41: одноразовый agent stdin; доставленный или отменённый текст не остаётся в очереди
+    """
+    CREATE TABLE IF NOT EXISTS device_terminal_inputs (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL REFERENCES device_terminal_jobs(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        input TEXT NOT NULL,
+        press_enter INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'queued',
+        created_at REAL NOT NULL,
+        delivered_at REAL
+    );
+    CREATE INDEX IF NOT EXISTS idx_device_terminal_inputs_poll ON device_terminal_inputs(user_id,device_id,status,created_at);
+    CREATE INDEX IF NOT EXISTS idx_device_terminal_inputs_job ON device_terminal_inputs(job_id,status);
+    """,
 ]
 
 DEFAULT_PROJECT = "general"

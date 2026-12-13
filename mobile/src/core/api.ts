@@ -152,7 +152,7 @@ export class DeckApi {
   localTerminalExec = (value: { cid: string; device_id: string; command: string; cwd: string; shell: string; timeout_seconds: number; wait?: boolean; why?: string; require_signature?: boolean }) =>
     this.s.request<{ run_id: string }>("POST", "/api/terminal/local/exec", value);
   deviceTerminalPoll = (capabilities: TerminalCapabilities, waitSeconds = 20) =>
-    this.s.request<{ job: DeviceTerminalJob | null; stop_jobs: string[]; server_time: number }>("POST", "/api/device-terminal/poll", {
+    this.s.request<{ job: DeviceTerminalJob | null; inputs?: { input_id: string; job_id: string; input: string; press_enter: boolean }[]; stop_jobs: string[]; server_time: number }>("POST", "/api/device-terminal/poll", {
       device_id: capabilities.device_id, platform: capabilities.platform, shells: capabilities.shells,
       mode: capabilities.mode, root: capabilities.root, agent_signature: capabilities.agent_signature, wait_seconds: waitSeconds,
     }, { timeoutMs: (waitSeconds + 15) * 1000 });

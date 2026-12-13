@@ -26,6 +26,14 @@ Roadmap не привязан к искусственным датам. Прио
 - общие Android/Windows пространства, чаты и модели;
 - прямые релизные APK/EXE и обновлённый лендинг.
 
+### Приложение и Space 0.31.0 / SQLite v41 — Terminal Protocol 1.2
+
+- `terminal_write` даёт агенту одноразовый stdin активного процесса с `press_enter`; секреты передаются только ручным PTY-вводом, а не аргументами модели.
+- `terminal_sessions` автоматически называет SSH по target, `terminal_exec(session=...)` выбирает активный manual parent; старый `attach_job_id` совместим.
+- Очередь ввода привязана к user/device/job, стирает текст после доставки и не повторяет ввод после сбоя. Полный доступ устройства действует и на stdin.
+- `terminal_read` поддерживает `limit/tail/next_offset/has_more`, `terminal_jobs` — `active_only`; `wait=false` возвращает явный следующий шаг. Android и Windows используют один device protocol.
+- Backend: 194 passed; mobile: 103 passed / 5 skipped; Windows: 46 passed / 1 skipped; TypeScript, lint и web export успешны. Приёмка опубликованных клиентов остаётся отдельным этапом.
+
 ### Space / SQLite v40 — восстановление Drive/media у старого Fugu
 
 - Точный legacy-набор `fugu`, пропущенный ранними миграциями, получает `media` и `drive`; пользовательские и изменённые списки прав не перезаписываются.

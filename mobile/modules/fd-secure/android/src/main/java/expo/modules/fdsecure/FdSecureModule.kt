@@ -332,6 +332,17 @@ class FdSecureModule : Module() {
       startTerminal(req)
     }
 
+    Function("terminalWrite") { id: String, input: String ->
+      val job = terminalJobs[id] ?: throw IllegalArgumentException("Локальная команда не найдена")
+      require(job.status == "running") { "Процесс не принимает ввод" }
+      require(input.length <= 64 * 1024 && !input.contains('\u0000')) { "Ввод должен быть до 64 КиБ без NUL" }
+      job.process.outputStream.let {
+        it.write(input.toByteArray(Charsets.UTF_8))
+        it.flush()
+      }
+      terminalJobMap(job)
+    }
+
     Function("terminalRead") { id: String, offset: Int ->
       val job = terminalJobs[id] ?: throw IllegalArgumentException("Локальная команда не найдена")
       val position = offset.coerceAtLeast(0)

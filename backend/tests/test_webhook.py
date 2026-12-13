@@ -91,7 +91,7 @@ async def test_default_agent_webhook_migration_preserves_other_access(tmp_path):
     await db.connect()
     agent = await db.get_agent("fugu")
     assert agent["tools"] == ["git", "ssh", "memory", "files", "skills", "mcp", "web", "webhook", "terminal", "media", "drive"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 41
 
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", (legacy,))
     await db.close()
@@ -114,7 +114,7 @@ async def test_default_agent_media_drive_migration_is_narrow(tmp_path):
     await db.connect()
     agent = await db.get_agent("fugu")
     assert agent["tools"][-2:] == ["media", "drive"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 41
     orchestrator = Agent.__new__(Agent)
     orchestrator.settings = Settings()
     run = Run(id="drive-catalog", conversation_id="c", model="google:gemini", project_id="general",

@@ -18,6 +18,7 @@ declare class FdSecureModule extends NativeModule<FdSecureEvents> {
   installApk(uri: string): boolean;
   terminalConfigure?(config: NativeTerminalConfig): Record<string, unknown>;
   terminalStart?(request: NativeTerminalRequest): NativeTerminalJob;
+  terminalWrite?(id: string, input: string): NativeTerminalJob;
   terminalRead?(id: string, offset: number): NativeTerminalJob;
   terminalStop?(id: string): NativeTerminalJob;
   terminalJobs?(): NativeTerminalJob[];

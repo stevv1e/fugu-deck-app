@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+import shlex
 import time
 from typing import Any
 
@@ -41,6 +43,9 @@ class DeviceTerminalBroker:
                 "UPDATE device_terminal_jobs SET status=?,error=?,updated_at=?,finished_at=? WHERE id=?",
                 (status, error, now, now, row["id"]),
             )
+        await self.db.conn.execute(
+            "UPDATE device_terminal_inputs SET input='',status='cancelled' WHERE status='queued'"
+        )
         await self.db.conn.commit()
 
     def _presence(self, user_id: str, device_id: str) -> dict | None:
@@ -56,6 +61,57 @@ class DeviceTerminalBroker:
     @staticmethod
     def _public_presence(item: dict) -> dict:
         return {k: item[k] for k in ("device_id", "platform", "shells", "mode", "root", "agent_signature", "last_seen")}
+
+    @staticmethod
+    def _session_name(job: dict) -> str:
+        command = str(job.get("command") or "").strip()
+        if not re.match(r"^ssh(?:\.exe)?(?:\s|$)", command, re.IGNORECASE):
+            return command[:120]
+        try:
+            tokens = shlex.split(command, posix=True)
+        except ValueError:
+            return command[:120]
+        with_value = {"-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-P", "-p", "-Q", "-R", "-S", "-W", "-w"}
+        skip_next = False
+        for token in tokens[1:]:
+            if skip_next:
+                skip_next = False
+                continue
+            if token in with_value:
+                skip_next = True
+                continue
+            if token.startswith("-"):
+                continue
+            return token[:120]
+        return command[:120]
+
+    @classmethod
+    def _session(cls, job: dict) -> dict:
+        command = str(job.get("command") or "").strip()
+        ssh = bool(re.match(r"^ssh(?:\.exe)?(?:\s|$)", command, re.IGNORECASE))
+        return {
+            "session_id": job["id"], "name": cls._session_name(job), "kind": "ssh" if ssh else "local",
+            "device_id": job["device_id"], "status": job["status"], "origin": job["origin"],
+            "shell": job["shell"], "cwd": job["cwd"], "remote_cwd": job.get("remote_cwd") or "",
+            "accepts_input": job["status"] == "running",
+            "can_attach": ssh and job["status"] == "running" and job["origin"] == "manual",
+        }
+
+    async def sessions(self, user_id: str, device_id: str = "") -> list[dict]:
+        jobs = await self.jobs(user_id, device_id, 100)
+        return [self._session(job) for job in jobs if job["status"] in ("queued", "running")]
+
+    async def resolve_session(self, user_id: str, selector: str, device_id: str = "") -> dict:
+        wanted = str(selector or "").strip().casefold()
+        if not wanted:
+            raise DeviceTerminalError("Укажите активную сессию")
+        matches = [session for session in await self.sessions(user_id, device_id)
+                   if wanted in (session["session_id"].casefold(), session["name"].casefold())]
+        if not matches:
+            raise DeviceTerminalError("Активная сессия не найдена — вызовите terminal_sessions")
+        if len(matches) > 1:
+            raise DeviceTerminalError("Несколько сессий с таким именем — используйте session_id")
+        return matches[0]
 
     def allows_unsigned_agent(self, user_id: str, device_id: str) -> bool:
         item = self._presence(user_id, device_id)
@@ -77,9 +133,10 @@ class DeviceTerminalBroker:
         deadline = now + max(0, min(wait_seconds, 25))
         while True:
             job = await self._take(user["id"], device_id)
+            inputs = await self._take_inputs(user["id"], device_id)
             stops = await self._take_stops(user["id"], device_id)
-            if job or stops or time.time() >= deadline:
-                return {"job": job, "stop_jobs": stops, "server_time": time.time()}
+            if job or inputs or stops or time.time() >= deadline:
+                return {"job": job, "inputs": inputs, "stop_jobs": stops, "server_time": time.time()}
             await asyncio.sleep(min(0.2, max(0.01, deadline - time.time())))
 
     async def _take(self, user_id: str, device_id: str) -> dict | None:
@@ -111,6 +168,48 @@ class DeviceTerminalBroker:
             )
             await self.db.conn.commit()
         return ids
+
+    async def _take_inputs(self, user_id: str, device_id: str) -> list[dict]:
+        rows = await self.db._all(
+            "SELECT * FROM device_terminal_inputs WHERE user_id=? AND device_id=? AND status='queued' ORDER BY created_at LIMIT 20",
+            (user_id, device_id),
+        )
+        result = []
+        now = time.time()
+        for row in rows:
+            cur = await self.db.conn.execute(
+                "UPDATE device_terminal_inputs SET input='',status='delivered',delivered_at=? WHERE id=? AND status='queued'",
+                (now, row["id"]),
+            )
+            if cur.rowcount == 1:
+                result.append({"input_id": row["id"], "job_id": row["job_id"],
+                               "input": row["input"], "press_enter": bool(row["press_enter"])})
+        if rows:
+            await self.db.conn.commit()
+        return result
+
+    async def write(self, user_id: str, job_id: str, data: object, press_enter: object = True) -> dict:
+        if not isinstance(data, str) or len(data) > 64 * 1024 or "\x00" in data:
+            raise DeviceTerminalError("Ввод должен быть строкой до 64 КиБ без NUL")
+        if not data and press_enter is not True:
+            raise DeviceTerminalError("Пустой ввод без Enter не имеет действия")
+        job = await self.get(user_id, job_id)
+        if job["status"] != "running":
+            raise DeviceTerminalError("Вводить можно только в запущенную команду")
+        count = await self.db._one(
+            "SELECT COUNT(*) n FROM device_terminal_inputs WHERE job_id=? AND status='queued'", (job_id,)
+        )
+        if count["n"] >= 20:
+            raise DeviceTerminalError("Очередь ввода заполнена — дождитесь обработки")
+        input_id, now = new_id(), time.time()
+        await self.db.conn.execute(
+            """INSERT INTO device_terminal_inputs (id,job_id,user_id,device_id,input,press_enter,status,created_at)
+            VALUES (?,?,?,?,?,?,'queued',?)""",
+            (input_id, job_id, user_id, job["device_id"], data, int(press_enter is not False), now),
+        )
+        await self.db.conn.commit()
+        return {"input_id": input_id, "job_id": job_id, "device_id": job["device_id"],
+                "status": "queued", "note": "Ввод будет передан один раз; результат читайте через terminal_read"}
 
     async def create(self, user: dict, args: dict, *, run_id: str, origin: str, approval: str,
                      approval_args: dict | None = None, require_approval: bool = True) -> dict:
@@ -189,6 +288,10 @@ class DeviceTerminalBroker:
             finished_at=CASE WHEN ?=1 THEN ? ELSE finished_at END WHERE id=?""",
             (status, output, error, exit_code, int(truncated or bool(row["truncated"])), now, channel, remote_cwd, int(done), now, job_id),
         )
+        if done:
+            await self.db.conn.execute(
+                "UPDATE device_terminal_inputs SET input='',status='cancelled' WHERE job_id=? AND status='queued'", (job_id,)
+            )
         await self.db.conn.commit()
         row = await self.db._one("SELECT * FROM device_terminal_jobs WHERE id=?", (job_id,))
         return self._job(row)
@@ -221,6 +324,9 @@ class DeviceTerminalBroker:
                 "UPDATE device_terminal_jobs SET status='cancelled',error=?,updated_at=?,finished_at=?,cancel_notified=0 WHERE id=?",
                 ("Остановлено пользователем", time.time(), time.time(), job_id),
             )
+            await self.db.conn.execute(
+                "UPDATE device_terminal_inputs SET input='',status='cancelled' WHERE job_id=? AND status='queued'", (job_id,)
+            )
             await self.db.conn.commit()
         return await self.get(user_id, job_id)
 
@@ -235,6 +341,9 @@ class DeviceTerminalBroker:
                     await self.db.conn.execute(
                         "UPDATE device_terminal_jobs SET status='unknown',error=?,updated_at=? WHERE id=? AND status='running'",
                         ("Устройство не вернуло результат вовремя; команда не повторялась", time.time(), job_id),
+                    )
+                    await self.db.conn.execute(
+                        "UPDATE device_terminal_inputs SET input='',status='cancelled' WHERE job_id=? AND status='queued'", (job_id,)
                     )
                     await self.db.conn.commit()
                     return await self.get(user_id, job_id)

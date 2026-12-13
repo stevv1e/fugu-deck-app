@@ -77,7 +77,7 @@ async def test_terminal_channel_and_remote_cwd_are_validated_and_persisted(tmp_p
             "done": True, "status": "done", "channel": "dedicated", "remote_cwd": "/home/user/project", "exit_code": 0,
         })
         assert got["channel"] == "dedicated" and got["remote_cwd"] == "/home/user/project"
-        assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
+        assert (await db._one("SELECT v FROM schema_version"))["v"] == 41
     finally:
         await db.close()
 
@@ -350,16 +350,18 @@ async def test_terminal_migration_is_limited_to_exact_legacy_agent(tmp_path):
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
+    await db._exec("DROP TABLE device_terminal_inputs")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 
     await db.connect()
     assert "terminal" in (await db.get_agent("fugu"))["tools"]
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 40
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 41
     await db._exec("UPDATE agents SET tools=? WHERE id='fugu'", ('["git","webhook"]',))
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN remote_cwd")
+    await db._exec("DROP TABLE device_terminal_inputs")
     await db._exec("UPDATE schema_version SET v=35")
     await db.close()
 
@@ -392,3 +394,150 @@ async def test_agent_attach_is_bound_to_running_manual_ssh_parent(tmp_path):
                                 origin="agent", approval="")
     finally:
         await db.close()
+
+
+async def test_agent_stdin_is_delivered_once_and_scrubbed(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        job = await broker.create(user(), args(command="ssh -p 2222 root@example.test"), run_id="r-parent",
+                                  origin="manual", approval="", require_approval=False)
+        await poll(broker)
+        queued = await broker.write("owner", job["id"], "yes", True)
+        assert queued["status"] == "queued" and "input" not in queued
+        response = await poll(broker)
+        assert response["inputs"] == [{"input_id": queued["input_id"], "job_id": job["id"],
+                                       "input": "yes", "press_enter": True}]
+        stored = await db._one("SELECT input,status FROM device_terminal_inputs WHERE id=?", (queued["input_id"],))
+        assert stored["input"] == "" and stored["status"] == "delivered"
+        assert (await poll(broker))["inputs"] == []
+        await broker.result(user(), "d-windows", job["id"], {"done": True, "status": "done", "exit_code": 0})
+        with pytest.raises(DeviceTerminalError, match="запущенную"):
+            await broker.write("owner", job["id"], "late")
+        with pytest.raises(DeviceTerminalError, match="не найдена"):
+            await broker.write("other-user", job["id"], "other")
+    finally:
+        await db.close()
+
+
+async def test_stdin_queue_is_bounded_and_cancel_scrubs_pending_text(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        job = await broker.create(user(), args(command="ssh root@example.test"), run_id="r-parent",
+                                  origin="manual", approval="", require_approval=False)
+        await poll(broker)
+        with pytest.raises(DeviceTerminalError, match="без NUL"):
+            await broker.write("owner", job["id"], "bad\0input")
+        queued = await broker.write("owner", job["id"], "sensitive-looking-input")
+        await broker.cancel("owner", job["id"])
+        stored = await db._one("SELECT input,status FROM device_terminal_inputs WHERE id=?", (queued["input_id"],))
+        assert stored["input"] == "" and stored["status"] == "cancelled"
+        assert (await poll(broker))["inputs"] == []
+    finally:
+        await db.close()
+
+
+async def test_terminal_sessions_resolve_ssh_target_and_reject_ambiguity(tmp_path):
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker)
+        parent = await broker.create(user(), args(command='ssh -o BatchMode=yes -p 2222 "root@example.test"'),
+                                     run_id="r-parent", origin="manual", approval="", require_approval=False)
+        await poll(broker)
+        sessions = await broker.sessions("owner")
+        assert len(sessions) == 1
+        assert sessions[0]["name"] == "root@example.test" and sessions[0]["can_attach"] is True
+        assert (await broker.resolve_session("owner", "ROOT@example.test", "d-windows"))["session_id"] == parent["id"]
+        second = await broker.create(user(), args(command="ssh root@example.test"), run_id="r-second",
+                                     origin="manual", approval="", require_approval=False)
+        await poll(broker)
+        with pytest.raises(DeviceTerminalError, match="Несколько"):
+            await broker.resolve_session("owner", "root@example.test")
+        assert (await broker.resolve_session("owner", second["id"]))["session_id"] == second["id"]
+    finally:
+        await db.close()
+
+
+async def test_terminal_read_pages_and_tails_output():
+    from types import SimpleNamespace
+
+    class StubBroker:
+        async def get(self, _user_id, _job_id):
+            return {"id": "job", "output": "0123456789", "status": "running"}
+
+    ctx = SimpleNamespace(user={"id": "owner"}, device_terminal=StubBroker())
+    handler = REGISTRY["terminal_read"].handler
+    first = await handler(ctx, {"job_id": "job", "limit": 4})
+    assert first["output"] == "0123" and first["next_offset"] == 4 and first["has_more"] is True
+    second = await handler(ctx, {"job_id": "job", "offset": first["next_offset"], "limit": 4})
+    assert second["output"] == "4567" and second["next_offset"] == 8
+    tail = await handler(ctx, {"job_id": "job", "tail": True, "limit": 3})
+    assert tail["output"] == "789" and tail["offset"] == 7 and tail["has_more"] is False
+
+
+async def test_terminal_group_exposes_interactive_input_and_sessions():
+    from app.agent import Agent, Run
+    from app.config import Settings
+
+    agent = Agent.__new__(Agent)
+    agent.settings = Settings()
+    run = Run(id="terminal-visibility-v41", conversation_id="c", model="sakana:x", project_id="general",
+              agent={"id": "fugu", "tools": ["terminal"]}, git_status={})
+    names = {tool.name for tool in agent.tools_for(run)}
+    assert {"terminal_sessions", "terminal_write", "terminal_read", "terminal_exec"} <= names
+
+
+async def test_terminal_exec_resolves_named_manual_ssh_session(tmp_path):
+    from types import SimpleNamespace
+
+    db, broker = await make_broker(tmp_path)
+    try:
+        await poll(broker, {"platform": "windows", "shells": ["powershell"], "agent_signature": False})
+        parent = await broker.create(user(), args(command="ssh root@example.test"), run_id="r-parent",
+                                     origin="manual", approval="", require_approval=False)
+        await poll(broker)
+        ctx = SimpleNamespace(user=user(), device_terminal=broker, conversation_id="c", run_id="r-child",
+                              run=SimpleNamespace(state={}), approval_jws="")
+        result = await REGISTRY["terminal_exec"].handler(ctx, {
+            "device_id": "d-windows", "command": "hostname", "session": "root@example.test", "wait": False,
+        })
+        assert result["attach_job_id"] == parent["id"] and result["status"] == "queued"
+        assert "terminal_write" in result["note"]
+    finally:
+        await db.close()
+
+
+async def test_terminal_write_uses_current_unsigned_device_policy(client):
+    from app.agent import Run
+    from tests.test_api_extra import login
+    from tests.test_devices import main
+
+    login(client)
+    owner_id = client.get("/api/config").json()["me"]["id"]
+    owner = await main.db().get_user(owner_id)
+    cid = client.post("/api/projects/general/conversations", json={"mode": "universal"}).json()["id"]
+    agent = main.agent()
+    device_id = "d-agent-stdin"
+    await agent.device_terminal.poll(owner, device_id, {
+        "platform": "windows", "shells": ["powershell"], "mode": "extended", "agent_signature": False,
+    }, 0)
+    parent = await agent.device_terminal.create(owner, {
+        "device_id": device_id, "command": "ssh root@example.test", "shell": "powershell", "timeout_seconds": 3600,
+    }, run_id="manual-stdin", origin="manual", approval="", require_approval=False)
+    await agent.device_terminal.poll(owner, device_id, {"platform": "windows", "agent_signature": False}, 0)
+    run = Run(id="terminal-stdin-auto", conversation_id=cid, model="sakana:x", project_id="general", user=owner,
+              agent={"id": "fugu", "name": "Fugu", "tools": ["terminal"], "approvals": "sign"})
+    agent.runs[run.id] = run
+    try:
+        result = json.loads(await agent._exec_tool(run, {"id": "terminal-stdin-call", "function": {
+            "name": "terminal_write", "arguments": json.dumps({
+                "device_id": device_id, "session": "root@example.test", "input": "yes", "press_enter": True,
+            }),
+        }}))
+        assert result["status"] == "queued" and result["job_id"] == parent["id"]
+        assert not run.approvals, "полный доступ устройства распространяется на интерактивный ввод"
+        delivered = await agent.device_terminal.poll(owner, device_id, {"platform": "windows", "agent_signature": False}, 0)
+        assert delivered["inputs"][0]["input"] == "yes"
+    finally:
+        agent.runs.pop(run.id, None)

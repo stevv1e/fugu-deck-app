@@ -611,6 +611,16 @@ class WindowsTerminal {
     if (safe.length > remaining) job.truncated = true;
   }
 
+  write(sender, id, value) {
+    const job = this.config(sender).jobs.get(id);
+    if (!job) throw new Error("Локальная команда не найдена");
+    if (job.status !== "running" || !job.pty) throw new Error("Процесс не принимает ввод");
+    const data = String(value ?? "");
+    if (data.length > 64 * 1024 || data.includes("\0")) throw new Error("Ввод должен быть до 64 КиБ без NUL");
+    job.pty.write(data);
+    return { id: job.id, status: job.status };
+  }
+
   read(sender, id, offset = 0) {
     const job = this.config(sender).jobs.get(id);
     if (!job) throw new Error("Локальная команда не найдена");
@@ -676,6 +686,7 @@ function registerTerminal(ipcMain, documents, dialog, clipboard) {
   ipcMain.handle("terminal:capabilities", (event) => manager.capabilities(checked(event)));
   ipcMain.handle("terminal:configure", (event, value) => manager.configure(checked(event), value));
   ipcMain.handle("terminal:exec", (event, value) => manager.start(checked(event), value));
+  ipcMain.handle("terminal:write", (event, id, value) => manager.write(checked(event), id, value));
   ipcMain.handle("terminal:read", (event, id, offset) => manager.read(checked(event), id, offset));
   ipcMain.handle("terminal:stop", (event, id) => manager.stop(checked(event), id));
   ipcMain.handle("terminal:jobs", (event) => manager.jobs(checked(event)));

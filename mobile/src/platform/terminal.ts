@@ -30,6 +30,7 @@ type DesktopTerminal = {
   terminalConfigure(value: { deviceId: string; mode: TerminalMode; allowlist: string[]; root?: string; manualSignature: boolean; agentSignature: boolean }): Promise<TerminalCapabilities>;
   terminalChooseRoot(): Promise<string | null>;
   terminalExec(value: Record<string, unknown>): Promise<unknown>;
+  terminalWrite(id: string, value: string): Promise<unknown>;
   terminalRead(id: string, offset: number): Promise<LocalTerminalRead>;
   terminalStop(id: string): Promise<unknown>;
   terminalJobs(): Promise<unknown[]>;
@@ -92,6 +93,18 @@ export async function startLocalTerminal(job: DeviceTerminalJob, allowUnsignedMa
     risk: job.risk, approval, timeout_seconds: job.timeout_seconds, origin: job.origin, attach_job_id: job.attach_job_id || "",
     allow_unsigned_manual: allowUnsignedManual, allow_unsigned_agent: allowUnsignedAgent,
   });
+}
+
+export async function writeLocalTerminal(id: string, value: string, pressEnter = true): Promise<void> {
+  const data = value + (pressEnter ? "\n" : "");
+  if (Platform.OS === "android") {
+    if (!FdSecure?.terminalWrite) throw new Error("Нужна новая сборка Android с интерактивным вводом");
+    await FdSecure.terminalWrite(id, data);
+    return;
+  }
+  const bridge = desktop();
+  if (!bridge?.terminalWrite) throw new Error("Нужна новая сборка Windows с интерактивным вводом");
+  await bridge.terminalWrite(id, pressEnter ? value + "\r" : value);
 }
 
 export async function readLocalTerminal(id: string, offset: number): Promise<LocalTerminalRead> {

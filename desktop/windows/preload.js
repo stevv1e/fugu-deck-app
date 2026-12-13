@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld("fuguDesktop", {
   terminalConfigure: (value) => ipcRenderer.invoke("terminal:configure", value),
   terminalChooseRoot: () => ipcRenderer.invoke("terminal:choose-root"),
   terminalExec: (value) => ipcRenderer.invoke("terminal:exec", value),
+  terminalWrite: (id, value) => ipcRenderer.invoke("terminal:write", id, value),
   terminalRead: (id, offset) => ipcRenderer.invoke("terminal:read", id, offset),
   terminalStop: (id) => ipcRenderer.invoke("terminal:stop", id),
   terminalJobs: () => ipcRenderer.invoke("terminal:jobs"),

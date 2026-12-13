@@ -155,3 +155,27 @@ test("real ConPTY and Microsoft OpenSSH execute smoke commands on Windows", { sk
     });
   });
 });
+
+
+test("agent stdin is written only to the selected running PTY", () => {
+  const { root, sender, manager, spawned } = fixture();
+  const job = manager.start(sender, request(root, { id: "job-stdin", command: "python script.py" }));
+  manager.write(sender, job.id, "answer\r");
+  assert.deepEqual(spawned[0].pty.writes, ["answer\r"]);
+  manager.stop(sender, job.id);
+  assert.throws(() => manager.write(sender, job.id, "late\r"), /не принимает ввод/);
+  assert.throws(() => manager.write(sender, "missing-job", "no\r"), /не найдена/);
+});
+
+test("agent stdin reaches the manual SSH parent without opening another channel", () => {
+  const { root, sender, manager, spawned } = fixture({ enableDedicated: false });
+  manager.sessionStart(sender, { shell: "powershell", device_id: "d-windows" });
+  const parent = manager.start(sender, request(root, {
+    id: "job-parent-input", command: "ssh user@example.test", origin: "manual", allow_unsigned_manual: true,
+  }));
+  spawned[0].pty.writes.length = 0;
+  manager.write(sender, parent.id, "yes\r");
+  manager.write(sender, parent.id, "user-entered-password\r");
+  assert.deepEqual(spawned[0].pty.writes, ["yes\r", "user-entered-password\r"]);
+  assert.equal(manager.read(sender, parent.id).status, "running");
+});

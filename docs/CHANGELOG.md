@@ -2,6 +2,17 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.31.0 / Space 0.31.0 / SQLite v41 — интерактивный агентский терминал — 13 декабря 2026
+
+- **Terminal Protocol 1.2:** `terminal_write` передаёт ответ в stdin запущенной локальной команды или ручной SSH-сессии. `press_enter` добавляет Enter; вывод продолжается через `terminal_read`. Пароли и токены запрещено передавать через аргументы модели — секретный ввод остаётся ручным PTY-вводом.
+- `terminal_sessions` показывает активные локальные/SSH-сессии с автоматическим именем SSH-цели. `terminal_exec` принимает `session=user@host` вместо ручного поиска `attach_job_id`; неоднозначные имена отклоняются, старый параметр сохранён.
+- Одноразовая SQLite-очередь ввода привязана к владельцу, устройству и running job. Текст стирается при доставке, отмене, завершении и восстановлении после рестарта; доставленный ввод автоматически не повторяется. Текущий полный доступ устройства распространяется на `terminal_write`, legacy-политика подписи сохраняется.
+- `terminal_read` получил `limit`, `tail`, `output_length` и `has_more`, чтобы модель читала длинный вывод порциями вместо повторной загрузки всего журнала. `terminal_jobs(active_only=true)` и подсказка после `wait=false` упрощают фоновую работу.
+- Windows передаёт ввод выбранному ConPTY/dedicated/attached процессу; Android — в stdin существующего app-private процесса. Root/admin не повышаются.
+- Проверки: backend **194 passed**, mobile **103 passed / 5 skipped**, Windows **46 passed / 1 skipped**, TypeScript, lint и web export. Реальные интерактивные сценарии на опубликованных APK/EXE требуют device-приёмки.
+
+[Release 0.31.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.31.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.0/Fugu-Deck-Android-0.31.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.0/Fugu-Deck-Setup-0.31.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.0/SHA256SUMS.txt)
+
 ## Space / SQLite v40 — доступ Fugu к Drive и media — 11 декабря 2026
 
 - Исправлена миграция старого стандартного агента `fugu`: точный legacy-набор получает отсутствующие `media` и `drive`; изменённые и пользовательские права не перезаписываются.
