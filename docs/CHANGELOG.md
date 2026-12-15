@@ -2,6 +2,15 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.31.1 / Space 0.31.1 — Sakana Fugu Max v2 — 15 декабря 2026
+
+- Добавлена **Sakana Fugu Max v2** с API ID `sakana:fugu-max-v2.0`; она первая в каталоге и используется по умолчанию для новых чатов.
+- `sakana:fugu-max-v1.0` сохранён для существующих сценариев. Согласно официальному API alias `sakana:fugu-max` теперь использует тариф v2: **$1 / $4.50 / $0.10** за 1M input/output/cached tokens.
+- Каталог и оценка стоимости обновлены в backend и standalone Local. Маршрут Sakana через Malaysia и сохранённые пользовательские ключи не меняются.
+- Источники: [анонс Fugu Max v2](https://sakana.ai/sakana-code-release/), [официальные тарифы](https://console.sakana.ai/pricing).
+
+[Release 0.31.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.31.1) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/Fugu-Deck-Android-0.31.1-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/Fugu-Deck-Setup-0.31.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/SHA256SUMS.txt)
+
 ## 0.31.0 / Space 0.31.0 / SQLite v41 — интерактивный агентский терминал — 13 декабря 2026
 
 - **Terminal Protocol 1.2:** `terminal_write` передаёт ответ в stdin запущенной локальной команды или ручной SSH-сессии. `press_enter` добавляет Enter; вывод продолжается через `terminal_read`. Пароли и токены запрещено передавать через аргументы модели — секретный ввод остаётся ручным PTY-вводом.

@@ -16,6 +16,10 @@ test("splitModel и validModel", () => {
 test("каталог: все модели имеют провайдера и цену", () => {
   assert.ok(DEFAULT_MODELS.length >= 40);
   assert.equal(new Set(DEFAULT_MODELS).size, DEFAULT_MODELS.length);
+  assert.equal(DEFAULT_MODELS[0], "sakana:fugu-max-v2.0");
+  assert.deepEqual(PRICES["sakana:fugu-max-v2.0"], [1, 4.5]);
+  assert.deepEqual(PRICES["sakana:fugu-max"], PRICES["sakana:fugu-max-v2.0"]);
+  assert.deepEqual(PRICES["sakana:fugu-max-v1.0"], [2, 6]);
   for (const model of DEFAULT_MODELS) {
     const [provider, name] = splitModel(model);
     assert.ok(PROVIDER_IDS.includes(provider), model);

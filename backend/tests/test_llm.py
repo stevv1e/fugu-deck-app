@@ -190,6 +190,10 @@ def test_model_catalog_complete():
     s = Settings()
     assert len(DEFAULT_MODELS) >= 40
     assert set(DEFAULT_MODELS) == set(s.model_list)
+    assert DEFAULT_MODELS[0] == "sakana:fugu-max-v2.0"
+    assert PRICING["sakana:fugu-max-v2.0"] == [1, 4.5, 0.1]
+    assert PRICING["sakana:fugu-max"] == PRICING["sakana:fugu-max-v2.0"]
+    assert PRICING["sakana:fugu-max-v1.0"] == [2, 6, 0.25]
     for full in DEFAULT_MODELS:
         provider, model = split_model(full)
         assert provider in PROVIDER_TITLES

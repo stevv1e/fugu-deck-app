@@ -26,7 +26,7 @@ export const PROVIDER_IDS = Object.keys(PROVIDERS) as Provider[];
 
 /** Модели по умолчанию — те же, что на сервере Fugu Deck (backend/app/llm/catalog.py). Первая — модель нового чата. */
 export const DEFAULT_MODELS = [
-  "sakana:fugu-max-v1.0", "sakana:fugu-ultra-v2.0", "sakana:sakana-namazu-v1.0", "sakana:fugu",
+  "sakana:fugu-max-v2.0", "sakana:fugu-max-v1.0", "sakana:fugu-ultra-v2.0", "sakana:sakana-namazu-v1.0", "sakana:fugu",
   "sakana:fugu-ultra-v1.1", "sakana:fugu-ultra-v1.0", "sakana:fugu-cyber-v1.0", "sakana:fugu-max",
   "sakana:fugu-ultra", "sakana:sakana-namazu", "sakana:fugu-cyber",
   "anthropic:claude-fable-5-2", "anthropic:claude-opus-5-5", "anthropic:claude-sonnet-5-5", "anthropic:claude-haiku-5-5",
@@ -45,8 +45,8 @@ export const DEFAULT_MODELS = [
 
 /** Цена за 1M токенов [вход, выход] — для оценки расхода на экране; счёт выставляет провайдер. */
 export const PRICES: Record<string, [number, number]> = {
-  "sakana:fugu-max-v1.0": [2, 6], "sakana:fugu-ultra-v2.0": [5, 30], "sakana:sakana-namazu-v1.0": [0.95, 4],
-  "sakana:fugu-max": [2, 6], "sakana:fugu-ultra": [5, 30], "sakana:sakana-namazu": [0.95, 4],
+  "sakana:fugu-max-v2.0": [1, 4.5], "sakana:fugu-max-v1.0": [2, 6], "sakana:fugu-ultra-v2.0": [5, 30], "sakana:sakana-namazu-v1.0": [0.95, 4],
+  "sakana:fugu-max": [1, 4.5], "sakana:fugu-ultra": [5, 30], "sakana:sakana-namazu": [0.95, 4],
   "sakana:fugu-ultra-v1.1": [5, 30], "sakana:fugu-ultra-v1.0": [5, 30],
   "sakana:fugu": [10, 45], "sakana:fugu-cyber-v1.0": [10, 45], "sakana:fugu-cyber": [10, 45],
   "anthropic:claude-fable-5-2": [8, 40], "anthropic:claude-opus-5-5": [4, 20],

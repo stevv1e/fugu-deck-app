@@ -44,6 +44,7 @@ KEYGUARD_PREFIXES = {
 }
 
 DEFAULT_MODELS = (
+    "sakana:fugu-max-v2.0",
     "sakana:fugu-max-v1.0",
     "sakana:fugu-ultra-v2.0",
     "sakana:sakana-namazu-v1.0",
@@ -98,10 +99,11 @@ DEFAULT_MODELS = (
 
 # [вход, выход, кэшированный вход, запись в кэш]. Для временных акций и тарифов в CNY используется оценка сверху.
 PRICING = {
+    "sakana:fugu-max-v2.0": [1, 4.5, 0.1],
     "sakana:fugu-max-v1.0": [2, 6, 0.25],
     "sakana:fugu-ultra-v2.0": [5, 30, 0.5],
     "sakana:sakana-namazu-v1.0": [0.95, 4, 0.15],
-    "sakana:fugu-max": [2, 6, 0.25],
+    "sakana:fugu-max": [1, 4.5, 0.1],
     "sakana:fugu-ultra": [5, 30, 0.5],
     "sakana:sakana-namazu": [0.95, 4, 0.15],
     "sakana:fugu-ultra-v1.0": [5, 30, 0.5],
