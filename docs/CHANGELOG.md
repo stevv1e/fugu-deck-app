@@ -7,6 +7,7 @@
 - Добавлена **Sakana Fugu Max v2** с API ID `sakana:fugu-max-v2.0`; она первая в каталоге и используется по умолчанию для новых чатов.
 - `sakana:fugu-max-v1.0` сохранён для существующих сценариев. Согласно официальному API alias `sakana:fugu-max` теперь использует тариф v2: **$1 / $4.50 / $0.10** за 1M input/output/cached tokens.
 - Каталог и оценка стоимости обновлены в backend и standalone Local. Маршрут Sakana через Malaysia и сохранённые пользовательские ключи не меняются.
+- **Keyguard 0.17.3** добавляет v2 в серверный allowlist и синхронизирует тариф alias. Полные Go-тесты, race-детектор и vet успешны; реальный запрос через Malaysia вернул HTTP 200 и `OK`.
 - Источники: [анонс Fugu Max v2](https://sakana.ai/sakana-code-release/), [официальные тарифы](https://console.sakana.ai/pricing).
 
 [Release 0.31.1](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.31.1) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/Fugu-Deck-Android-0.31.1-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/Fugu-Deck-Setup-0.31.1.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.1/SHA256SUMS.txt)
