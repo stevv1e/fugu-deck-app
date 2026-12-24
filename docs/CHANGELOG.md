@@ -2,6 +2,16 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.31.2 / Keyguard 0.17.4 — автоматическое продление mTLS — 24 декабря 2026
+
+- Исправлено отсутствие продления 30-дневных сертификатов устройств кластера. Android и Windows проверяют срок при создании сессии и обновляют сертификат за семь дней до истечения.
+- Уже истёкший mTLS больше не требует сброса устройства, новых ключей или приглашения. Клиент получает новый сертификат через публичный `join/v1/enroll/status` по свежему доказательству владения исходным session key.
+- Keyguard перевыпускает сертификат только активному неотозванному устройству, повторно проверяет исходный CSR и возвращает `cert_expires`. Обычный запрос статуса не вызывает перевыпуск; pending/revoked сертификат не получают.
+- Чаты, проекты, OAuth refresh token, API-ключи и SQLite schema не меняются. Публичные HTTPS-сертификаты Let’s Encrypt к этой проблеме отношения не имели.
+- Проверки: Go test/race/vet, mobile typecheck/lint, **104 passed / 5 skipped**; добавлены regression-тесты истёкшего, свежего, чужого и отозванного устройства.
+
+[Release 0.31.2](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.31.2) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.2/Fugu-Deck-Android-0.31.2-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.2/Fugu-Deck-Setup-0.31.2.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.31.2/SHA256SUMS.txt)
+
 ## 0.31.1 / Space 0.31.1 — Sakana Fugu Max v2 — 15 декабря 2026
 
 - Добавлена **Sakana Fugu Max v2** с API ID `sakana:fugu-max-v2.0`; она первая в каталоге и используется по умолчанию для новых чатов.

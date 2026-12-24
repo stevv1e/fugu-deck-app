@@ -81,6 +81,8 @@ Typed Artifacts появились в Space 0.29.0 / SQLite v38. `present_result
 
 `device_id` выводится из thumbprint confirmation key. CSR подписывается session key, а `device_enroll` связывает оба thumbprint. Keyguard проверяет структуру, подписи, сроки и повторное использование nonce.
 
+Сертификат mTLS действует 30 дней. Кластерный клиент сохраняет `cert_expires` и за семь дней до срока вызывает `join/v1/enroll/status` с `renew=true` и свежим DPoP-доказательством session key. Keyguard перевыпускает сертификат по исходному проверенному CSR только для active-устройства. Тот же путь восстанавливает уже истёкший сертификат без нового приглашения; pending и revoked не продлеваются. Обычный статус без `renew` не инициирует выпуск.
+
 На Android ключи могут находиться в StrongBox/TEE и иметь аттестацию. Windows использует программное защищённое хранилище клиента; pairing не выдаёт ему аппаратную аттестацию.
 
 ## 3. Мобильный OAuth/passkey flow

@@ -230,18 +230,18 @@ export async function buildEnroll(c: ClusterInvite, keys: DeviceKeys, tokens: To
   };
 }
 
-export type DeviceStatus = { device_id: string; status: "pending" | "active" | "revoked"; cert_pem?: string };
+export type DeviceStatus = { device_id: string; status: "pending" | "active" | "revoked"; cert_pem?: string; cert_expires?: number };
 
 /** Тело join/v1/enroll/status: доказательство владения ключом сессии ЭТОГО устройства (как DPoP). */
-export async function statusRequest(c: ClusterInvite, keys: DeviceKeys, now: number) {
+export async function statusRequest(c: ClusterInvite, keys: DeviceKeys, now: number, renew = false) {
   const proof = await dpopProof({ key: keys.session, method: "POST", url: `${c.join}/v1/enroll/status`, now });
-  return { device_id: clusterDeviceId(keys), proof };
+  return { device_id: clusterDeviceId(keys), proof, ...(renew ? { renew: true } : {}) };
 }
 
 /** Опрос статуса: pending → (подтвердил пригласивший) → active + сертификат для mTLS на api. */
-export async function fetchStatus(http: Http, c: ClusterInvite, keys: DeviceKeys, now: number): Promise<DeviceStatus> {
+export async function fetchStatus(http: Http, c: ClusterInvite, keys: DeviceKeys, now: number, renew = false): Promise<DeviceStatus> {
   const r = await http.request({ method: "POST", url: `${c.join}/v1/enroll/status`, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(await statusRequest(c, keys, now)) });
+    body: JSON.stringify(await statusRequest(c, keys, now, renew)) });
   if (r.status !== 200) throw errorFrom(r.status, r.text);
   return JSON.parse(r.text) as DeviceStatus;
 }

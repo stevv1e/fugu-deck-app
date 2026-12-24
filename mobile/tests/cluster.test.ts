@@ -70,6 +70,17 @@ test("сервер выдал непривязанный Bearer — прилож
   await assert.rejects(exchangeCode(fake("DPoP", "чужой"), c, keys, "code", newPkce(), Date.now() / 1000), /не к ключу/);
 });
 
+test("продление сертификата использует отдельный подписанный запрос статуса", async () => {
+  const keys = softKeys();
+  const c: ClusterInvite = { api: "https://api.x", issuer: "https://id.x/realms/deck", join: "https://join.x", invite: "i".repeat(20), hpke: HPKE };
+  const regular = await statusRequest(c, keys, 1000);
+  const renewal = await statusRequest(c, keys, 1000, true);
+  assert.equal(regular.renew, undefined);
+  assert.equal(renewal.renew, true);
+  assert.equal(renewal.device_id, clusterDeviceId(keys));
+  assert.notEqual(regular.proof, renewal.proof, "у каждого доказательства новый jti");
+});
+
 test("Windows pairing: код привязан к ключам ПК, мобильная ссылка не меняется", async () => {
   const keys = softKeys();
   const c: ClusterInvite = { api: "https://api.x", issuer: "https://id.x/realms/deck", join: "https://join.x", invite: "i".repeat(20), hpke: HPKE };

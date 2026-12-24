@@ -9,6 +9,7 @@ export type ClusterRecord = {
   deviceId: string; user: string; name: string;
   status: DeviceStatus["status"];
   certPem?: string;
+  certExpires?: number;
 };
 
 const KEY = "fd.clusters";

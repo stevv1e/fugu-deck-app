@@ -57,7 +57,7 @@ export default function ClusterDevice() {
       const st = await fetchStatus(plainHttp(), rec as unknown as ClusterInvite, await keys(), Date.now() / 1000);
       if (st.status === "active" && st.cert_pem) {
         if (FdSecure) await FdSecure.setClientCertificate(rec.alias + ".s", st.cert_pem);
-        const next = { ...rec, status: st.status, certPem: st.cert_pem };
+        const next = { ...rec, status: st.status, certPem: st.cert_pem, certExpires: st.cert_expires };
         await saveCluster(next);
         setRec(next);
         setMsg({ kind: "ok", text: "Устройство подтверждено, сертификат получен" });

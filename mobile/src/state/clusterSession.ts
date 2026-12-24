@@ -1,11 +1,14 @@
 /** Сессии кластера: одна — к api.<домен> (пространство, ключи), другая — к пространству за ним (чаты). */
-import { refresh, signClusterAction, type ClusterInvite } from "@/core/cluster";
+import { FdSecure } from "fd-secure";
+
+import { fetchStatus, refresh, signClusterAction, type ClusterInvite } from "@/core/cluster";
+import type { DeviceKeys } from "@/core/keys";
 import { ClusterSession } from "@/core/session";
 import type { ServerRecord } from "@/core/types";
 import { mtlsHttp, nativeMtlsAvailable, plainHttp } from "@/platform/http";
 import { keyProvider } from "@/platform/keys";
 
-import { loadRefresh, saveRefresh, spaceSid, spaceTitle, type ClusterRecord } from "./cluster";
+import { loadRefresh, saveCluster, saveRefresh, spaceSid, spaceTitle, type ClusterRecord } from "./cluster";
 
 /** Адрес пространства за api.<домен>: личного (по нику) или общего (по его id). */
 export const spaceUrl = (c: ClusterRecord, team?: string | null) => `${c.api}/s/${team || c.user}`;
@@ -51,17 +54,47 @@ async function clusterToken(c: ClusterRecord, now: number): Promise<{ accessToke
   return p;
 }
 
+const certPending = new Map<string, Promise<ClusterRecord>>();
+const CERT_RENEW_BEFORE = 7 * 86400;
+
+async function currentClusterCert(c: ClusterRecord, keys: DeviceKeys): Promise<ClusterRecord> {
+  const now = Date.now() / 1000;
+  if (c.certPem && c.certExpires && c.certExpires - now > CERT_RENEW_BEFORE) return c;
+  let p = certPending.get(c.id);
+  if (!p) {
+    p = (async () => {
+      try {
+        const st = await fetchStatus(plainHttp(), c as unknown as ClusterInvite, keys, now, true);
+        if (st.status !== "active") throw new Error(st.status === "revoked" ? "Устройство отозвано — войдите заново по приглашению" : "Устройство ещё не подтверждено");
+        if (!st.cert_pem || !st.cert_expires || st.cert_expires <= now) {
+          throw new Error("Сервер не продлил сертификат устройства — обновите сервер Fugu Deck");
+        }
+        const next = { ...c, status: st.status, certPem: st.cert_pem, certExpires: st.cert_expires };
+        if (FdSecure && next.certPem !== c.certPem) await FdSecure.setClientCertificate(c.alias + ".s", next.certPem);
+        await saveCluster(next);
+        return next;
+      } catch (e) {
+        if (c.certPem && c.certExpires && c.certExpires > now) return c;
+        throw e;
+      }
+    })().finally(() => certPending.delete(c.id));
+    certPending.set(c.id, p);
+  }
+  return p;
+}
+
 /** Сессия устройства в кластере с базовым адресом baseUrl (api.<домен> или пространство за ним). */
 export async function openClusterSession(c: ClusterRecord, baseUrl: string): Promise<ClusterSession> {
   if (c.status !== "active") throw new Error("Устройство ещё не подтверждено в этом кластере");
-  if (!c.certPem || !nativeMtlsAvailable()) throw new Error("Нет сертификата устройства: откройте экран кластера и получите его");
+  if (!nativeMtlsAvailable()) throw new Error("Нет поддержки mTLS в этой сборке приложения");
   const keys = await (await keyProvider()).load(c.alias);
   if (!keys) throw new Error("Ключи устройства не найдены — зарегистрируйтесь заново по приглашению");
-  const server = { ...spaceServerRecord(c), url: baseUrl };
+  const current = await currentClusterCert(c, keys);
+  const server = { ...spaceServerRecord(current), url: baseUrl };
   // Подписи действий в пространстве (разрешение агенту) — для того пространства, с которым сессия работает.
-  const name = baseUrl.startsWith(`${c.api}/s/`) ? baseUrl.slice(`${c.api}/s/`.length) : null;
-  const space = name === null ? undefined : name === c.user ? `u-${c.user}` : name;
-  return new ClusterSession(mtlsHttp(c.alias + ".s", c.certPem), server, keys, { deviceId: c.deviceId, space, token: (now) => clusterToken(c, now) });
+  const name = baseUrl.startsWith(`${current.api}/s/`) ? baseUrl.slice(`${current.api}/s/`.length) : null;
+  const space = name === null ? undefined : name === current.user ? `u-${current.user}` : name;
+  return new ClusterSession(mtlsHttp(current.alias + ".s", current.certPem), server, keys, { deviceId: current.deviceId, space, token: (now) => clusterToken(current, now) });
 }
 
 export type SpaceState = {
