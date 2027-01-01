@@ -10,18 +10,20 @@ from tests.test_devices import client, main  # noqa: F401
 from tests.test_api_extra import login
 
 
-def test_universal_creation_is_explicit_and_cannot_enter_legacy_talk(client):
+def test_universal_is_default_and_legacy_talk_routes_remain_compatible(client):
     login(client)
-    legacy = client.post("/api/projects/general/conversations", json={}).json()
-    universal = client.post("/api/projects/general/conversations", json={"mode": "universal"}).json()
+    default = client.post("/api/projects/general/conversations", json={}).json()
+    legacy = client.post("/api/projects/general/conversations", json={"mode": "legacy"}).json()
+    assert default["mode"] == "universal"
     assert legacy["mode"] == "legacy"
-    assert universal["mode"] == "universal"
-    assert client.post("/api/projects/talk/conversations", json={"mode": "universal"}).status_code == 400
+    talk = client.post("/api/projects/talk/conversations", json={"mode": "universal"})
+    assert talk.status_code == 200 and talk.json()["mode"] == "universal"
     assert client.post("/api/projects/general/conversations", json={"mode": "other"}).status_code == 422
 
-    patched = client.patch(f"/api/conversations/{universal['id']}", json={"mode": "legacy", "title": "Universal"})
+    patched = client.patch(f"/api/conversations/{default['id']}", json={"mode": "legacy", "title": "Universal"})
     assert patched.status_code == 200 and patched.json()["mode"] == "universal"
-    assert client.patch(f"/api/conversations/{universal['id']}", json={"project_id": "talk"}).status_code == 409
+    moved = client.patch(f"/api/conversations/{default['id']}", json={"project_id": "talk"})
+    assert moved.status_code == 200 and moved.json()["project_id"] == "talk" and moved.json()["mode"] == "universal"
 
 
 async def test_dynamic_capabilities_do_not_expand_agent_policy(client):
@@ -116,9 +118,10 @@ async def test_universal_prompt_requires_discovery_and_avoids_needless_tools(cli
 
 
 @pytest.mark.asyncio
-async def test_existing_conversations_migrate_as_legacy(tmp_path):
+async def test_existing_conversations_migrate_to_universal(tmp_path):
     db = Database(str(tmp_path / "legacy-chat.sqlite"))
     await db.connect()
+    existing = await db.create_conversation("sakana:x", "talk", None, mode="legacy")
     await db._exec("ALTER TABLE conversations DROP COLUMN mode")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN attach_job_id")
     await db._exec("ALTER TABLE device_terminal_jobs DROP COLUMN channel")
@@ -127,10 +130,30 @@ async def test_existing_conversations_migrate_as_legacy(tmp_path):
     await db.close()
 
     await db.connect()
+    migrated = await db.get_conversation(existing["id"])
     created = await db.create_conversation("sakana:x", "general", None)
-    assert created["mode"] == "legacy"
-    assert (await db._one("SELECT v FROM schema_version"))["v"] == 41
+    assert migrated and migrated["mode"] == "universal"
+    assert created["mode"] == "universal"
+    assert (await db._one("SELECT v FROM schema_version"))["v"] == 42
     await db.close()
+
+
+async def test_universal_legacy_talk_uses_dynamic_capabilities_without_expanding_acl(client):
+    login(client)
+    conversation = client.post("/api/projects/talk/conversations", json={}).json()
+    owner_id = client.get("/api/config").json()["me"]["id"]
+    owner = await main.db().get_user(owner_id)
+    agent = main.agent()
+    run = Run(id="universal-talk", conversation_id=conversation["id"], model="sakana:x", project_id="talk",
+              user=owner, agent={"id": "fugu", "name": "Fugu", "tools": ["terminal"], "skills": []},
+              git_status={}, state={"universal": True})
+    assert {tool.name for tool in agent.tools_for(run)} == {"capability_catalog", "capability_activate"}
+    assert "git" not in {group["id"] for group in agent.capability_catalog(run)["groups"]}
+    activated = await capability_activate(await agent.context(conversation["id"], owner, run), {"groups": ["terminal"]})
+    assert activated["activated"] == ["terminal"]
+    assert "terminal_exec" in {tool.name for tool in agent.tools_for(run)}
+    prompt, _ = await agent._system_prompt(await agent.context(conversation["id"], owner, run))
+    assert "универсальный ИИ-помощник" in prompt and "capability_catalog" in prompt
 
 
 async def test_simple_universal_run_does_not_initialize_git_or_mcp(client, monkeypatch):

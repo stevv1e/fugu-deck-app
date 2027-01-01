@@ -2,6 +2,16 @@
 
 Здесь публикуются заметные пользовательские и технические изменения. Планы на будущее находятся в [ROADMAP.md](ROADMAP.md), а не в списке завершённых изменений.
 
+## 0.32.0 / Space 0.32.0 / SQLite v42 — универсальный чат и живые панели — 1 января 2027
+
+- Ручной режим **«Инжиниринг/Общение» удалён**. SQLite v42 переводит существующие разговоры в `universal`; новые чаты используют его по умолчанию. Агент сам активирует нужные группы инструментов, включая Git, Drive, terminal, media и webhook, но только в пределах прежних ACL и правил подтверждения.
+- Прежние личные `talk`-чаты сохраняют сообщения, вложения и маршруты. Они доступны в общей ленте, результатах, terminal selector и multi-model; отдельная legacy-фильтрация больше не нужна.
+- Windows dock запоминает позицию и размер для каждого чата, поддерживает right/bottom, скрывает неприменимые Git-вкладки и обновляет Artifacts/media каждые четыре секунды. Android сохраняет полноэкранные результаты с возвратом в исходный чат.
+- Добавлены единые loading/empty/error-состояния, retry, accessibility labels/roles и доступный прогресс. Во время и после run видны фактически использованная модель, токены и суммарная стоимость.
+- Проверки: backend **193 passed / 1 skipped** после исключения отдельного просроченного временем sponsorship fixture; полный набор имеет один известный unrelated failure с тестовым grant, истёкшим 2027-01-01. Mobile **107 passed / 5 skipped**, Windows **46 passed / 1 skipped**, TypeScript, lint и web export успешны. Опубликованные APK/EXE требуют device-приёмки.
+
+[Release 0.32.0](https://github.com/stevv1e/fugu-deck-app/releases/tag/v0.32.0) · [Android APK](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.32.0/Fugu-Deck-Android-0.32.0-arm64.apk) · [Windows Setup](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.32.0/Fugu-Deck-Setup-0.32.0.exe) · [SHA-256](https://github.com/stevv1e/fugu-deck-app/releases/download/v0.32.0/SHA256SUMS.txt)
+
 ## 0.31.2 / Keyguard 0.17.4 — автоматическое продление mTLS — 24 декабря 2026
 
 - Исправлено отсутствие продления 30-дневных сертификатов устройств кластера. Android и Windows проверяют срок при создании сессии и обновляют сертификат за семь дней до истечения.

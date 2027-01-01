@@ -1,6 +1,6 @@
 # Документация Fugu Deck
 
-Актуально для **0.29.0**: Client 1.0 по умолчанию, **typed Artifacts с ревизиями**, живые результаты и Run Center, карточные проекты, Windows terminal dock справа/снизу, полный доступ локального терминала и исправленный composer. Space **0.29.0** использует SQLite schema **v38**, Control Plane — **0.16.0**, Keyguard — **0.17.2**, Space Operator — **0.14.0**. Explicit legacy сохраняется. Termux GPL-3.0 renderer не включён без отдельного лицензионного решения. Windows Release использует явный unsigned-режим без Authenticode. Device-приёмка новых Artifacts/dock продолжается.
+Актуально для **0.32.0**: единый universal-чат без ручного режима, Client 1.0 по умолчанию, typed Artifacts с ревизиями и live refresh, Run Center, карточные проекты, persistent Windows terminal dock справа/снизу, accessibility/retry-состояния и live model/tokens/cost. Space **0.32.0** использует SQLite schema **v42**, Control Plane — **0.16.0**, Keyguard — **0.17.4**, Space Operator — **0.14.0**. Explicit legacy раскладка сохраняется без старого режимного переключателя. Termux GPL-3.0 renderer не включён без отдельного лицензионного решения. Windows Release использует явный unsigned-режим без Authenticode. Device-приёмка новых панелей продолжается.
 
 ## Документы
 

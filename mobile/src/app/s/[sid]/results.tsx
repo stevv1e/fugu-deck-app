@@ -29,7 +29,7 @@ export default function ResultsScreen() {
       return items.map((chat) => ({ ...chat, projectName: project.name }));
     }));
     const talk = await api.conversations("talk");
-    return [...lists.flat(), ...talk.map((chat) => ({ ...chat, projectName: "Общение · legacy" }))];
+    return [...lists.flat(), ...talk.map((chat) => ({ ...chat, projectName: "Личное пространство" }))];
   }, [api]));
   const effectiveCid = chats.data?.some((chat) => chat.id === requestedCid) ? requestedCid! : chats.data?.[0]?.id || "";
   const conversation = useLoad(useCallback(() => api && effectiveCid ? api.conversation(effectiveCid, { limit: CHAT_PAGE_SIZE }) : null, [api, effectiveCid]));
@@ -63,7 +63,7 @@ export default function ResultsScreen() {
   return (
     <Screen title="Результаты" back>
       <SectionHeading eyebrow={rec.name} title="Файлы и обработка" text="Вложения, созданные документы и медиа-задачи выбранного чата. Открытие и сохранение используют существующий файловый bridge." />
-      {apiError || actionError || chats.error || conversation.error || jobs.error || artifacts.error ? <Notice text={(apiError || actionError || chats.error || conversation.error || jobs.error || artifacts.error)!} /> : null}
+      {apiError || actionError || chats.error || conversation.error || jobs.error || artifacts.error ? <Notice text={(apiError || actionError || chats.error || conversation.error || jobs.error || artifacts.error)!} actionLabel="Повторить загрузку" onAction={() => { void chats.reload(); void conversation.reload(); void jobs.reload(); void artifacts.reload(); }} /> : null}
       {chats.data?.length ? (
         <View>
           <Txt kind="label">чат</Txt>
@@ -86,7 +86,7 @@ export default function ResultsScreen() {
                 <Chip text={job.status} color={job.status === "error" ? p.accent2 : job.status === "done" ? p.ok : p.accent} />
               </Row>
               <Txt kind="small">Прогресс: {Math.round(job.progress * 100)}%{job.checkpoint.pages_total ? ` · страницы ${job.checkpoint.pages_done || 0}/${job.checkpoint.pages_total}` : ""}</Txt>
-              <View style={{ height: 4, borderRadius: 2, backgroundColor: p.panel2, overflow: "hidden" }}><View style={{ width: `${Math.max(0, Math.min(100, job.progress * 100))}%`, height: 4, backgroundColor: job.status === "error" ? p.accent2 : p.accent }} /></View>
+              <View accessibilityRole="progressbar" accessibilityLabel={`Прогресс ${Math.round(job.progress * 100)} процентов`} style={{ height: 4, borderRadius: 2, backgroundColor: p.panel2, overflow: "hidden" }}><View style={{ width: `${Math.max(0, Math.min(100, job.progress * 100))}%`, height: 4, backgroundColor: job.status === "error" ? p.accent2 : p.accent }} /></View>
               {job.error ? <Txt kind="small" color={p.accent2}>{job.error}</Txt> : null}
               {["queued", "running"].includes(job.status) ? <Btn small kind="ghost" title="Остановить обработку" onPress={() => void cancel(job.id)} style={{ alignSelf: "flex-start" }} /> : null}
             </View>

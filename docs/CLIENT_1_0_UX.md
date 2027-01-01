@@ -1,6 +1,6 @@
 # Fugu Deck Client 1.0 — UX и сохранение функций
 
-Статус на 10 декабря 2026: **Client 1.0 — основной интерфейс для новой конфигурации начиная с 0.28.0**. Все 27 областей утверждённого инвентаря имеют реальные маршруты и доступ через общий каталог команд. Явно сохранённый выбор legacy не меняется, прежний интерфейс можно вернуть. Typed Generative UI/Artifacts, Termux renderer и часть device acceptance остаются отдельными этапами.
+Статус на 1 января 2027: **Client 1.0 — основной интерфейс; 0.32.0 объединяет обе раскладки в единый universal-чат**. Все 27 областей утверждённого инвентаря имеют реальные маршруты и доступ через общий каталог команд. Явно сохранённый выбор legacy-раскладки не меняется, прежний интерфейс можно вернуть. Artifacts, persistent dock geometry, live usage и accessibility/retry реализованы; device acceptance нового выпуска остаётся отдельным этапом.
 
 ## 1. Цель
 
@@ -115,7 +115,7 @@ Read-only действия следуют настройкам агента. Wri
 - **Терминал**;
 - **Журнал**.
 
-Пользователь может закрыть панель, изменить её ширину или открыть содержимое на весь Workspace. С 0.29.0 terminal переключается справа/снизу, выбор сохраняется для рабочего контекста.
+Пользователь может закрыть панель, изменить её размер или открыть содержимое на весь Workspace. С 0.32.0 terminal переключается справа/снизу, поддерживает три размера в каждой ориентации и восстанавливает геометрию для каждого чата после перезапуска. Diff/Files/CI скрываются без репозиториев; Artifacts и media обновляются автоматически.
 
 Терминал использует настоящий `xterm.js` поверх постоянной ConPTY: потоковый вывод, курсор, `cd`, shell state, история, Ctrl+C и scrollback. SSH использует persistent PTY в SSH Gateway. Локальный терминал работает в утверждённом полном доступе без approval/read-only/allowlist/cwd-ограничений; SSH Gateway сохраняет свои подписи. Технические timeout, stop, риск и журнал остаются.
 
@@ -207,14 +207,15 @@ Android:
 
 ## 12. Статус реализации
 
-В **0.29.0** визуальный этап дополнен настоящими typed Artifacts и рабочей раскладкой:
+В **0.32.0** визуальный этап дополнен единым universal-чатом и рабочей раскладкой:
 
-1. `present_result`, SQLite v38, ревизии и API Artifacts;
-2. markdown/table/chart/form/diff/file/source и другие зарегистрированные references без HTML/JS;
-3. живые результаты Android/Windows и Artifacts в правой панели чата;
+1. SQLite v42 переводит существующие чаты в universal без расширения ACL;
+2. `present_result`, ревизии и зарегистрированные typed blocks без HTML/JS;
+3. живые результаты Android/Windows и Artifacts/media в панели чата;
 4. Run Center с реальными шагами/usage/capabilities/pending approvals, stop/resume;
 5. карточные проекты с метриками и быстрыми Workspace/KB/schedules;
-6. Windows terminal dock справа/снизу с сохранением выбора;
-7. Client 1.0 default и 27/27 parity-тест из 0.28.0 сохранены.
+6. Windows terminal dock справа/снизу с persistent размером и позицией;
+7. live model/tokens/cost, общие loading/empty/error/retry и accessibility;
+8. Client 1.0 default и 27/27 parity-тест сохранены.
 
-Остаётся реальная device-приёмка model-generated Artifacts, dock, universal/offline/revoke и Android terminal. Termux GPL-3.0 renderer требует отдельного лицензионного решения и не включён. Эти ограничения не удаляют функции и не блокируют возврат к legacy.
+Остаётся реальная device-приёмка model-generated Artifacts, dock, universal/offline/revoke и Android terminal на опубликованном 0.32.0. Termux GPL-3.0 renderer требует отдельного лицензионного решения и не включён. Эти ограничения не удаляют функции и не блокируют возврат к прежней раскладке.

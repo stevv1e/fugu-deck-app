@@ -1404,9 +1404,7 @@ async def list_convs(pid: str, u: dict = Me):
 @app.post("/api/projects/{pid}/conversations")
 async def create_conv(pid: str, body: ConvIn, u: dict = Me):
     await need(u, pid, "editor")
-    mode = body.mode or "legacy"
-    if mode == "universal" and pid == TALK_PROJECT:
-        raise HTTPException(400, "Универсальный чат создаётся в обычном проекте, а не в legacy «Общении»")
+    mode = body.mode or "universal"
     agent = None
     if body.agent_id and pid != TALK_PROJECT:
         agent = await db().get_agent(body.agent_id)
@@ -1445,8 +1443,6 @@ async def update_conv(cid: str, body: ConvIn, u: dict = Me):
         await need(u, to, "editor")
         if (r := agent().active_run(cid)) and r.status == "running":
             raise HTTPException(409, "В чате идёт выполнение — перенесите его, когда агент закончит")
-        if to == TALK_PROJECT and c.get("mode") == "universal":
-            raise HTTPException(409, "Универсальный чат нельзя переносить в legacy «Общение»")
         if to == TALK_PROJECT and c["project_id"] != TALK_PROJECT:
             eng_project = c["project_id"]
         elif c["project_id"] == TALK_PROJECT and to != TALK_PROJECT:

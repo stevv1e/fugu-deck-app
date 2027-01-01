@@ -35,7 +35,7 @@ export default function Workspace() {
 
   return <Screen title="Workspace" back={false}>
     <SectionHeading eyebrow="рабочее пространство" title={project?.name || "Проект"} text="Код, изменения, CI, фоновые запуски и серверы — с существующими правами и подтверждениями Fugu Deck." />
-    {apiError ? <Notice text={apiError} /> : null}
+    {apiError || projects.error || conversations.error ? <Notice text={(apiError || projects.error || conversations.error)!} actionLabel="Повторить загрузку" onAction={() => { void projects.reload(); void conversations.reload(); }} /> : null}
     {projects.data?.length ? <Tabs
       items={projects.data.filter((item) => item.id !== "talk").map((item) => ({ id: item.id, title: item.name }))}
       value={effectivePid}

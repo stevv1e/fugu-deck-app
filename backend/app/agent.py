@@ -461,9 +461,9 @@ class Agent:
 
     async def _system_prompt(self, ctx: ToolContext) -> tuple[str, str]:
         """Стабильная часть и снимок памяти — отдельно: см. _build_messages (кэш промпта)."""
-        if ctx.talk:
-            return TALK_PROMPT, ""
         universal = ctx.run is not None and ctx.run.universal
+        if ctx.talk and not universal:
+            return TALK_PROMPT, ""
         if universal and ctx.git_status is None:
             who = [f"{name} (проверка при активации)" for name in ctx.providers]
         else:

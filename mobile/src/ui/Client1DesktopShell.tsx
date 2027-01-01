@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import { clientSection, clientSectionPath, type ClientSection } from "@/core/clientNavigation";
+import { clientPanelStorageKey, nextClientPanelSize, normalizeClientPanelGeometry, type ClientPanelGeometry, type ClientPanelPosition } from "@/core/clientPanels";
 import { prefs } from "@/platform/storage";
 import { clusterOfSid, parseSid } from "@/state/cluster";
 import { useClientExperience } from "@/state/clientExperience";
@@ -53,7 +54,7 @@ function NavButton({ glyph, title, active, collapsed, onPress }: {
 function WindowButton({ glyph, label, action, danger }: { glyph: string; label: string; action?: () => void; danger?: boolean }) {
   const { p } = useTheme();
   return (
-    <Pressable onPress={action} disabled={!action} accessibilityLabel={label}
+    <Pressable onPress={action} disabled={!action} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !action }}
       style={({ pressed }) => [styles.windowButton, pressed && action ? { backgroundColor: danger ? "#c42b1c" : p.panel2 } : null]}>
       <Text style={{ color: p.dim, fontSize: 16 }}>{glyph}</Text>
     </Pressable>
@@ -74,7 +75,6 @@ export function Client1DesktopShell({ children }: { children: ReactNode }) {
   const [actionError, setActionError] = useState("");
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelTab, setPanelTab] = useState<Client1PanelTab>("result");
-  const [panelWidth, setPanelWidth] = useState(400);
   const sid = /^\/s\/([^/]+)/.exec(pathname)?.[1];
   const [lastSid, setLastSid] = useState("");
   const activeSid = sid || lastSid || servers.find((server) => server.device)?.id || "";
@@ -87,18 +87,27 @@ export function Client1DesktopShell({ children }: { children: ReactNode }) {
   const { api } = useApi(activeSid);
   const section = clientSection(pathname, typeof tab === "string" ? tab : "");
   const home = section === "home";
-  const [panelPosition, setPanelPosition] = useState<"right" | "bottom">("right");
-  const panelKey = `fd:client1-panel:${activeSid}:${chatCid || "workspace"}`;
+  const [panelGeometry, setPanelGeometry] = useState<ClientPanelGeometry>({ position: "right", size: 400 });
+  const panelKey = clientPanelStorageKey(activeSid, chatCid);
   useEffect(() => {
     if (!activeSid) return;
+    let alive = true;
     void prefs.get<unknown>(panelKey, "right").then((value) => {
-      if (value === "bottom" || value === "right") setPanelPosition(value);
+      if (alive) setPanelGeometry(normalizeClientPanelGeometry(value));
     });
+    return () => { alive = false; };
   }, [panelKey, activeSid]);
+  const panelPosition = panelGeometry.position;
   const terminalBottom = panelOpen && panelTab === "terminal" && panelPosition === "bottom";
-  const changePanelPosition = (position: "right" | "bottom") => {
-    setPanelPosition(position);
-    void prefs.set(panelKey, position);
+  const savePanelGeometry = (next: ClientPanelGeometry) => {
+    setPanelGeometry(next);
+    void prefs.set(panelKey, next);
+  };
+  const changePanelPosition = (position: ClientPanelPosition) => {
+    savePanelGeometry(normalizeClientPanelGeometry({ position }));
+  };
+  const cyclePanelSize = () => {
+    savePanelGeometry({ position: panelPosition, size: nextClientPanelSize(panelPosition, panelGeometry.size) });
   };
 
   const go = useCallback((path: string) => {
@@ -194,12 +203,12 @@ export function Client1DesktopShell({ children }: { children: ReactNode }) {
             {children}
           </View>
           {chatMatch && panelOpen && terminalBottom ? <Client1ConversationPanel sid={chatMatch[1]} cid={chatMatch[2]} tab={panelTab} onTab={setPanelTab}
-            onClose={() => setPanelOpen(false)} width={panelWidth} position="bottom" onPosition={changePanelPosition}
-            onWidth={() => setPanelWidth((value) => value === 320 ? 400 : value === 400 ? 500 : 320)} /> : null}
+            onClose={() => setPanelOpen(false)} size={panelGeometry.size} position="bottom" onPosition={changePanelPosition}
+            onSize={cyclePanelSize} /> : null}
         </View>
         {chatMatch && panelOpen && !terminalBottom ? <Client1ConversationPanel sid={chatMatch[1]} cid={chatMatch[2]} tab={panelTab} onTab={setPanelTab}
-          onClose={() => setPanelOpen(false)} width={panelWidth} position="right" onPosition={changePanelPosition}
-          onWidth={() => setPanelWidth((value) => value === 320 ? 400 : value === 400 ? 500 : 320)} /> : null}
+          onClose={() => setPanelOpen(false)} size={panelGeometry.size} position="right" onPosition={changePanelPosition}
+          onSize={cyclePanelSize} /> : null}
         {chatMatch && !panelOpen ? <Client1PanelReopen onPress={() => setPanelOpen(true)} /> : null}
       </View>
       <View style={[styles.statusbar, { backgroundColor: p.bg2, borderColor: p.line }]}>

@@ -4,7 +4,10 @@ import path from "node:path";
 import test from "node:test";
 
 import { clientCommands } from "../src/core/clientCommands";
+import { clientPanelStorageKey, clientPanelTabs, nextClientPanelSize, normalizeClientPanelGeometry, normalizeClientPanelTab } from "../src/core/clientPanels";
 import { DEFAULT_CLIENT_EXPERIENCE, normalizeClientExperience } from "../src/core/clientExperience";
+import { applyLiveRunEvents, EMPTY_LIVE_RUN, liveRunLabel } from "../src/core/liveRun";
+import type { RunEvent } from "../src/core/types";
 import { clientMobileSection, clientMobileSectionPath, clientSection, clientSectionPath } from "../src/core/clientNavigation";
 import { showMobileNavigation } from "../src/core/mobileNavigation";
 
@@ -81,4 +84,39 @@ test("full-screen conversation, terminal and results keep bottom navigation out 
   assert.equal(showMobileNavigation("/s/one/results"), false);
   assert.equal(showMobileNavigation("/s/one/chats"), true);
   assert.equal(showMobileNavigation("/s/one/tasks"), true);
+});
+
+test("conversation panels hide unavailable repository tabs and preserve terminal/results", () => {
+  assert.deepEqual(clientPanelTabs(false).map((item) => item.id), ["result", "terminal", "log"]);
+  assert.deepEqual(clientPanelTabs(true).map((item) => item.id), ["result", "diff", "files", "ci", "terminal", "log"]);
+  assert.equal(normalizeClientPanelTab("diff", false), "result");
+  assert.equal(normalizeClientPanelTab("terminal", false), "terminal");
+  assert.equal(normalizeClientPanelTab("unknown", true), "result");
+});
+
+test("dock geometry migrates legacy position, validates sizes and cycles both orientations", () => {
+  assert.deepEqual(normalizeClientPanelGeometry("bottom"), { position: "bottom", size: 380 });
+  assert.deepEqual(normalizeClientPanelGeometry({ position: "right", size: 500 }), { position: "right", size: 500 });
+  assert.deepEqual(normalizeClientPanelGeometry({ position: "bottom", size: 500 }), { position: "bottom", size: 380 });
+  assert.deepEqual(normalizeClientPanelGeometry(null), { position: "right", size: 400 });
+  assert.equal(nextClientPanelSize("right", 400), 500);
+  assert.equal(nextClientPanelSize("right", 500), 320);
+  assert.equal(nextClientPanelSize("bottom", 380), 480);
+  assert.equal(clientPanelStorageKey("space", "chat"), "fd:client1-panel:space:chat");
+});
+
+test("live run events expose actual model, tokens and accumulated cost immutably", () => {
+  const events: RunEvent[] = [
+    { seq: 0, type: "start", model: "sakana:fugu-max-v2.0" },
+    { seq: 1, type: "usage", cost_usd: 0.0012, prompt_tokens: 100, completion_tokens: 20 },
+    { seq: 2, type: "scenario_stage", stage: "review", model: "kimi:k3" },
+    { seq: 3, type: "usage", cost_usd: 0.0023, prompt_tokens: 30, completion_tokens: 10 },
+  ];
+  const result = applyLiveRunEvents(EMPTY_LIVE_RUN, events);
+  assert.equal(result.model, "kimi:k3");
+  assert.equal(result.tokens, 160);
+  assert.ok(Math.abs(result.costUsd - 0.0035) < 1e-9);
+  assert.match(liveRunLabel(result), /160/);
+  assert.match(liveRunLabel(result), /\$0\.0035/);
+  assert.deepEqual(EMPTY_LIVE_RUN, { model: "", costUsd: 0, tokens: 0 });
 });

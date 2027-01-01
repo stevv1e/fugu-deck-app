@@ -17,6 +17,7 @@ import { argsHash } from "@/core/crypto";
 import { approvalActionTitle, APPROVAL_MODES } from "@/core/agentPolicies";
 import { fallbackChain, nameOfModel, resolveScenario, type ModelPreferences } from "@/core/models";
 import { applyEvents, fromStored, prependStored, type Item } from "@/core/timeline";
+import { applyLiveRunEvents, EMPTY_LIVE_RUN, liveRunLabel } from "@/core/liveRun";
 import type { ConversationFull, RunEvent, StoredMessage } from "@/core/types";
 import { desktopAvailable, desktopDropFiles } from "@/platform/desktop";
 import { readAll, readChunk } from "@/platform/files";
@@ -30,7 +31,6 @@ import { AttachmentList } from "@/ui/Attachments";
 import { Btn, Card, Chip, errText, IconBtn, Loading, Notice, Row, TopBar, Txt } from "@/ui/kit";
 import { TeamModel } from "@/ui/TeamModel";
 import { ModelPicker } from "@/ui/ModelPicker";
-import { ModeSwitch, type Mode } from "@/ui/Modes";
 import { alpha, MONO, useTheme } from "@/ui/theme";
 import { useDesktopLayout } from "@/ui/useDesktopLayout";
 
@@ -329,6 +329,7 @@ export default function Chat() {
   const [conv, setConv] = useState<ConversationFull | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
+  const [liveRun, setLiveRun] = useState(EMPTY_LIVE_RUN);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -414,7 +415,10 @@ export default function Chat() {
     if (eventTimer.current !== null) clearTimeout(eventTimer.current);
     eventTimer.current = null;
     const queued = eventBuffer.current.splice(0);
-    if (queued.length) setItems((prev) => applyEvents(prev, queued));
+    if (queued.length) {
+      setItems((prev) => applyEvents(prev, queued));
+      setLiveRun((prev) => applyLiveRunEvents(prev, queued));
+    }
   }, []);
   const queueEvent = useCallback((e: RunEvent) => {
     eventBuffer.current.push(e);
@@ -432,6 +436,7 @@ export default function Chat() {
       if (!api) return;
       stream.current?.close();
       clearEventQueue();
+      setLiveRun(EMPTY_LIVE_RUN);
       setRunId(rid);
       stream.current = api.followRun(
         rid,
@@ -472,6 +477,7 @@ export default function Chat() {
     api.conversation(cid, { limit: CHAT_PAGE_SIZE }).then(
       (c) => {
         if (!alive) return;
+        setLiveRun(EMPTY_LIVE_RUN);
         setConv(c);
         const started = c.active_run_started_at;
         if (c.active_run && started) {
@@ -680,30 +686,6 @@ export default function Chat() {
     }
   };
 
-  const changeMode = async (next: Mode) => {
-    if (!api || !conv || runId || switching || !canWrite || (next === "talk") === (conv.project_id === "talk")) return;
-    setSwitching(true);
-    setError(null);
-    try {
-      let target = "talk";
-      if (next === "eng") {
-        const projects = await api.projects();
-        const remembered = typeof conv.eng_project_id === "string" ? conv.eng_project_id : "";
-        target = projects.some((p) => p.id === remembered) ? remembered : projects.some((p) => p.id === "general") ? "general" : projects[0]?.id || "";
-        if (!target) throw new Error("Сначала создайте инженерный проект");
-      }
-      const moved = await api.moveConversation(cid, target);
-      setConv({ ...conv, ...moved });
-      setScenarioEnabled(false);
-      setModels(null);
-      setChatMenu(false);
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setSwitching(false);
-    }
-  };
-
   // Состояние чата (модель, спонсор, предложение) перечитываем после действий с моделью общего чата.
   const refresh = useCallback(() => {
     api?.conversation(cid).then(
@@ -761,7 +743,7 @@ export default function Chat() {
   const listFooter = useMemo(() => (
     <View style={{ gap: 12 }}>
       {hasMore ? <Row style={{ justifyContent: "center" }}><Btn small kind="ghost" title="Предыдущие сообщения" busy={loadingOlder} onPress={() => { void loadOlder(); }} /></Row> : null}
-      {apiError || error ? <Notice text={(apiError || error)!} /> : null}
+      {apiError || error ? <Notice text={(apiError || error)!} actionLabel="Обновить чат" onAction={refresh} /> : null}
       {conv?.team && api ? (
         <TeamModel sid={sid} cid={cid} api={api} state={conv as TeamChatState} model={conv.model} meId={meId} canWrite={canWrite} onChanged={refresh} />
       ) : null}
@@ -786,17 +768,13 @@ export default function Chat() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }} edges={["top", "left", "right", "bottom"]} {...dropProps}>
       <TopBar title={conv?.title || "Чат"} back right={<IconBtn glyph="⋮" label="Контекст и переходы чата" onPress={() => { setModels(null); setChatMenu(!chatMenu); }} />} />
-      {experience !== "client1" && conv && !conv.parent_id && conv.mode !== "universal" ? (
-        <View style={{ paddingHorizontal: desktop ? 24 : 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: p.line, width: "100%", maxWidth: desktop ? 1008 : undefined, alignSelf: "center" }}>
-          <ModeSwitch compact mode={conv.project_id === "talk" ? "talk" : "eng"} disabled={!!runId || switching || !canWrite} onChange={(next) => { void changeMode(next); }} />
-        </View>
-      ) : null}
       {chatMenu && conv ? (
         <ScrollView style={{ flexGrow: 0, maxHeight: "60%", borderBottomWidth: 1, borderBottomColor: p.line, backgroundColor: p.bg2 }} contentContainerStyle={{ padding: 12, gap: 10 }} keyboardShouldPersistTaps="handled">
           <Row style={{ justifyContent: "space-between" }}><Txt kind="label">контекст задачи</Txt><Chip text={runId ? "агент работает" : "готов"} color={runId ? p.ok : p.dim} /></Row>
           <Card style={{ padding: 12 }}>
-            <Txt kind="small">Проект: {conv.project_id === "talk" ? "Общение" : conv.project_id}</Txt>
+            <Txt kind="small">Проект: {conv.project_id === "talk" ? "Личное пространство" : conv.project_id}</Txt>
             <Txt kind="mono" numberOfLines={1}>{conv.model}</Txt>
+            <Txt kind="small">Один универсальный чат: агент подключает только нужные инструменты в пределах своих разрешений.</Txt>
             <Txt kind="small">Подтверждения выполняются по правилам выбранного агента.</Txt>
           </Card>
           <Row gap={7} style={{ flexWrap: "wrap" }}>
@@ -806,21 +784,26 @@ export default function Chat() {
           </Row>
           {experience === "client1" ? <Row gap={7} style={{ flexWrap: "wrap" }}>
             <Btn small kind="ghost" title="Результаты" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/results?cid=${cid}`); }} />
-            {conv.project_id !== "talk" ? <Btn small kind="ghost" title="Терминал" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/terminal?cid=${cid}&kind=device`); }} /> : null}
+            <Btn small kind="ghost" title="Терминал" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/terminal?cid=${cid}&kind=device`); }} />
           </Row> : null}
-          {conv.project_id !== "talk" ? <Row gap={7} style={{ flexWrap: "wrap" }}>
+          <Row gap={7} style={{ flexWrap: "wrap" }}>
             <Btn small kind="ghost" title="База знаний" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/kb/${conv.project_id}`); }} />
             <Btn small kind="ghost" title="Расписание" onPress={() => { setChatMenu(false); router.push(`/s/${sid}/sched/${conv.project_id}`); }} />
-          </Row> : null}
+          </Row>
         </ScrollView>
       ) : null}
       {conv ? (
-        <Pressable onPress={conv.team || runId || !canWrite ? undefined : () => { setChatMenu(false); void openModels(); }}>
-          <Row style={{ paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: p.line, justifyContent: "space-between" }}>
-            <Txt kind="mono" color={p.accent} numberOfLines={1} style={{ fontSize: 11.5, flex: 1 }}>
-              {(conv.agent as { name?: string } | undefined)?.name && (conv.agent as { id?: string }).id !== "fugu" ? `${(conv.agent as { name: string }).name} · ` : ""}{conv.model}{conv.team || !canWrite ? "" : "  ▾"}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Модель ${liveRun.model || conv.model}. Выбрать модель и агента`}
+          accessibilityState={{ disabled: !!(conv.team || runId || !canWrite) }}
+          onPress={conv.team || runId || !canWrite ? undefined : () => { setChatMenu(false); void openModels(); }}>
+          <Row style={{ paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: p.line, justifyContent: "space-between", alignItems: "flex-start" }}>
+            <Txt kind="mono" color={p.accent} numberOfLines={2} style={{ fontSize: 11.5, flex: 1 }}>
+              {(conv.agent as { name?: string } | undefined)?.name && (conv.agent as { id?: string }).id !== "fugu" ? `${(conv.agent as { name: string }).name} · ` : ""}{liveRun.model || conv.model}{conv.team || !canWrite ? "" : "  ▾"}
             </Txt>
-            {copied ? <Chip text="текст скопирован" color={p.ok} /> : runId ? <Chip text={link || "работает"} color={link ? p.warn : p.ok} /> : null}
+            <View style={{ alignItems: "flex-end", gap: 3, marginLeft: 8 }}>
+              {copied ? <Chip text="текст скопирован" color={p.ok} /> : runId ? <Chip text={link || "работает"} color={link ? p.warn : p.ok} /> : null}
+              {liveRunLabel(liveRun) ? <Txt kind="small" style={{ fontSize: 10 }}>{liveRunLabel(liveRun)}</Txt> : null}
+            </View>
           </Row>
         </Pressable>
       ) : null}
@@ -840,8 +823,8 @@ export default function Chat() {
               </Row>
             </>
           ) : null}
-          {conv.project_id !== "talk" ? <Btn small kind="ghost" title={scenarioEnabled ? "✓ Multi-model: работа → ревью → сводка" : "Multi-model сценарий…"} onPress={() => setScenarioEnabled(!scenarioEnabled)} /> : null}
-          {conv.project_id !== "talk" && scenarioEnabled && scenarioModels ? <Card accent={p.accent} style={{ padding: 12 }}>
+          <Btn small kind="ghost" title={scenarioEnabled ? "✓ Multi-model: работа → ревью → сводка" : "Multi-model сценарий…"} onPress={() => setScenarioEnabled(!scenarioEnabled)} />
+          {scenarioEnabled && scenarioModels ? <Card accent={p.accent} style={{ padding: 12 }}>
             <Txt kind="small">Исполнитель: {nameOfModel(scenarioModels.code)}</Txt>
             <Txt kind="small">Ревью без инструментов: {nameOfModel(scenarioModels.review)}</Txt>
             <Txt kind="small">Сводка: {nameOfModel(scenarioModels.summary)}</Txt>
@@ -927,9 +910,10 @@ export default function Chat() {
         {canWrite ? (
           <View style={{ flexDirection: "row", gap: 9, padding: desktop ? 16 : 12, borderTopWidth: 1, borderTopColor: p.line, backgroundColor: p.bg2, alignItems: "flex-end", width: "100%", maxWidth: desktop ? 1000 : undefined, alignSelf: "center", borderRadius: desktop ? 14 : 0, marginBottom: desktop ? 12 : 0 }}>
             {!runId ? (
-              <Btn title="+" kind="ghost" onPress={() => setAttachMenu(!attachMenu)} disabled={!!uploading || sending} style={{ minWidth: 46, paddingHorizontal: 0, backgroundColor: p.panel }} />
+              <Btn title="+" accessibilityLabel="Добавить вложения" kind="ghost" onPress={() => setAttachMenu(!attachMenu)} disabled={!!uploading || sending} style={{ minWidth: 46, paddingHorizontal: 0, backgroundColor: p.panel }} />
             ) : null}
             <TextInput
+              accessibilityLabel="Сообщение агенту"
               value={text}
               onChangeText={setText}
               placeholder={runId ? "Агент работает…" : "Сообщение агенту…"}
@@ -953,7 +937,7 @@ export default function Chat() {
             {runId ? (
               <Btn title="Стоп" kind="danger" onPress={() => api?.cancel(runId).catch((e) => setError(errText(e)))} />
             ) : (
-              <Btn title="↑" onPress={send} busy={sending} disabled={(!text.trim() && atts.length === 0) || !!uploading} style={{ minWidth: 48, paddingHorizontal: 0 }} />
+              <Btn title="↑" accessibilityLabel="Отправить сообщение" onPress={send} busy={sending} disabled={(!text.trim() && atts.length === 0) || !!uploading} style={{ minWidth: 48, paddingHorizontal: 0 }} />
             )}
           </View>
         ) : null}

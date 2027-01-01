@@ -26,7 +26,8 @@ export default function DeviceTerminalScreen() {
       const items = await api.conversations(project.id);
       return items.map((chat) => ({ ...chat, projectName: project.name }));
     }));
-    return lists.flat();
+    const talk = await api.conversations("talk");
+    return [...lists.flat(), ...talk.map((chat) => ({ ...chat, projectName: "Личное пространство" }))];
   }, [api, projects.data]));
   const effectiveCid = conversations.data?.some((chat) => chat.id === requestedCid) ? requestedCid! : conversations.data?.[0]?.id || "";
   const terminalKind = kind === "ssh" ? "ssh" : "device";
@@ -53,7 +54,7 @@ export default function DeviceTerminalScreen() {
     <Screen title="Терминал" back scroll={!fixedConsole}>
       <View style={fixedConsole ? { flex: 1, minHeight: 0, width: "100%", maxWidth: 1380, alignSelf: "center", padding: 20, gap: 12 } : { gap: 14 }}>
         {!desktop ? <SectionHeading eyebrow={rec.name} title="Устройство и SSH" text="Полноэкранный локальный shell с полным доступом и SSH Gateway. Ручной ввод и команды агента сохраняются в общем журнале." /> : null}
-        {apiError || actionError ? <Notice text={(apiError || actionError)!} /> : null}
+        {apiError || actionError || projects.error || conversations.error ? <Notice text={(apiError || actionError || projects.error || conversations.error)!} actionLabel="Повторить загрузку" onAction={() => { void projects.reload(); void conversations.reload(); }} /> : null}
         <Tabs items={[{ id: "device", title: "Это устройство" }, { id: "ssh", title: "SSH" }]} value={terminalKind}
           onChange={(next) => router.setParams({ kind: next })} label="Тип терминала" />
         {conversations.data?.length ? (

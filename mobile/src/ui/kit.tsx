@@ -85,7 +85,7 @@ export function TopBar({ title, back, right }: { title: string; back?: boolean; 
   return (
     <View style={[s.top, desktop ? s.topDesktop : null, { borderBottomColor: p.line, backgroundColor: p.bg }]}>
       {back && router.canGoBack() ? (
-        <Pressable onPress={() => router.back()} hitSlop={12} style={[s.topBtn, desktop ? s.topBtnDesktop : null, { borderColor: p.line2 }]} accessibilityLabel="Назад">
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" style={[s.topBtn, desktop ? s.topBtnDesktop : null, { borderColor: p.line2 }]} accessibilityLabel="Назад">
           <Text style={{ color: p.accent, fontSize: 24, lineHeight: 26 }}>‹</Text>
         </Pressable>
       ) : (
@@ -105,13 +105,13 @@ export function TopBar({ title, back, right }: { title: string; back?: boolean; 
 export function IconBtn({ glyph, onPress, label, color }: { glyph: string; onPress(): void; label: string; color?: string }) {
   const { p } = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 6 })}>
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 6 })}>
       <Text style={{ color: color || p.accent, fontSize: 20 }}>{glyph}</Text>
     </Pressable>
   );
 }
 
-export function Btn({ title, onPress, kind = "primary", busy, disabled, style, small }: {
+export function Btn({ title, onPress, kind = "primary", busy, disabled, style, small, accessibilityLabel }: {
   title: string;
   onPress(): void;
   kind?: "primary" | "ghost" | "danger" | "ok";
@@ -119,6 +119,7 @@ export function Btn({ title, onPress, kind = "primary", busy, disabled, style, s
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   small?: boolean;
+  accessibilityLabel?: string;
 }) {
   const { p } = useTheme();
   const bg = { primary: p.accent, danger: p.accent2, ok: p.ok, ghost: p.panel }[kind];
@@ -128,6 +129,7 @@ export function Btn({ title, onPress, kind = "primary", busy, disabled, style, s
     <Pressable
       onPress={off ? undefined : onPress}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       style={({ pressed }) => [
         {
@@ -221,14 +223,20 @@ export function Chip({ text, color }: { text: string; color?: string }) {
   );
 }
 
-export function Notice({ text, kind = "error" }: { text: string; kind?: "error" | "warn" | "info" | "ok" }) {
+export function Notice({ text, kind = "error", actionLabel, onAction }: {
+  text: string;
+  kind?: "error" | "warn" | "info" | "ok";
+  actionLabel?: string;
+  onAction?(): void;
+}) {
   const { p } = useTheme();
   const c = { error: p.accent2, warn: p.warn, info: p.accent, ok: p.ok }[kind];
   return (
-    <View style={{ borderWidth: 1, borderColor: alpha(c, 0.55), backgroundColor: alpha(c, 0.08), padding: 12, borderRadius: p.radius }}>
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ borderWidth: 1, borderColor: alpha(c, 0.55), backgroundColor: alpha(c, 0.08), padding: 12, borderRadius: p.radius, gap: 10 }}>
       <Txt style={{ color: c, fontSize: 14, lineHeight: 20 }} selectable>
         {text}
       </Txt>
+      {actionLabel && onAction ? <Btn small kind="ghost" title={actionLabel} onPress={onAction} style={{ alignSelf: "flex-start" }} /> : null}
     </View>
   );
 }
@@ -284,20 +292,20 @@ export function QrCode({ value, size = 240 }: { value: string; size?: number }) 
   );
 }
 
-export function Loading({ text }: { text?: string }) {
+export function Loading({ text = "Загрузка…", compact = false }: { text?: string; compact?: boolean }) {
   const { p } = useTheme();
   return (
-    <View style={{ padding: 40, alignItems: "center", gap: 12 }}>
+    <View accessibilityRole="progressbar" accessibilityLabel={text} style={{ padding: compact ? 14 : 40, alignItems: "center", gap: 12 }}>
       <ActivityIndicator color={p.accent} />
-      {text ? <Txt kind="dim">{text}</Txt> : null}
+      <Txt kind="dim">{text}</Txt>
     </View>
   );
 }
 
-export function Empty({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
+export function Empty({ title, text, children, compact = false }: { title: string; text?: string; children?: ReactNode; compact?: boolean }) {
   return (
-    <View style={{ paddingVertical: 36, paddingHorizontal: 8, alignItems: "center", gap: 10 }}>
-      <Txt kind="h2" style={{ textAlign: "center" }}>
+    <View accessibilityLabel={`${title}${text ? `. ${text}` : ""}`} style={{ paddingVertical: compact ? 18 : 36, paddingHorizontal: 8, alignItems: "center", gap: 10 }}>
+      <Txt kind="h2" style={{ textAlign: "center", fontSize: compact ? 16 : 18 }}>
         {title}
       </Txt>
       {text ? (

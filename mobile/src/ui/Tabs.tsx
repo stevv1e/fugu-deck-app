@@ -20,7 +20,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: {
       <Pressable
         key={item.id}
         onPress={() => onChange(item.id)}
-        accessibilityRole="button"
+        accessibilityRole="tab"
         accessibilityLabel={item.title}
         accessibilityState={{ selected: active }}
         style={({ pressed }) => ({

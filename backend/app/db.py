@@ -541,13 +541,16 @@ SCHEMA = [
     CREATE INDEX IF NOT EXISTS idx_device_terminal_inputs_poll ON device_terminal_inputs(user_id,device_id,status,created_at);
     CREATE INDEX IF NOT EXISTS idx_device_terminal_inputs_job ON device_terminal_inputs(job_id,status);
     """,
+    # v42: единый чат; dynamic capabilities применяются ко всем разговорам без расширения ACL агента
+    """
+    UPDATE conversations SET mode='universal' WHERE mode<>'universal';
+    """,
 ]
 
 DEFAULT_PROJECT = "general"
 DEFAULT_AGENT = "fugu"
 AGENT_TOOLS = ("git", "ssh", "memory", "files", "skills", "mcp", "web", "media", "drive", "terminal", "webhook")
-# Режим «Общение»: его чаты живут в скрытом проекте — не видны среди проектов инжиниринга, а агент в них — собеседник
-# без инструментов Git, серверов и памяти (agent.py).
+# Прежний скрытый проект сохраняет историю и маршруты; universal-чаты в нём используют обычные dynamic capabilities.
 TALK_PROJECT = "talk"
 HIDDEN_PROJECTS = (TALK_PROJECT,)
 NOTE_FIELDS = ("title", "area", "grp", "origin", "source_ref", "external", "src_file", "src_version")
@@ -626,7 +629,7 @@ class Database:
 
     async def create_conversation(self, model: str, project_id: str, created_by: str | None,
                                   title: str = "Новый чат", agent_id: str = DEFAULT_AGENT,
-                                  parent_id: str | None = None, mode: str = "legacy") -> dict:
+                                  parent_id: str | None = None, mode: str = "universal") -> dict:
         cid, now = new_id(), time.time()
         await self._exec(
             "INSERT INTO conversations (id,title,model,project_id,created_by,agent_id,parent_id,mode,created_at,updated_at) "
